@@ -154,7 +154,8 @@ public class OrderCommandService {
         logResult(orderNumber, request, "CREATED");
         return OrderCreation.created(saved);
       } catch (DataIntegrityViolationException ex) {
-        Optional<OrderResponse> winner = key == null ? Optional.empty() : findOnPrimary(orderNumber);
+        Optional<OrderResponse> winner =
+            key == null ? Optional.empty() : findOnPrimary(orderNumber);
         if (winner.isPresent()) {
           logResult(orderNumber, request, "REPLAYED");
           return OrderCreation.replayed(winner.get());
