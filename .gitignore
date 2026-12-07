@@ -97,3 +97,6 @@ package-lock.json
 video-demo/out/
 video-demo/audios/
 video-demo/public/*.aac
+
+# Codegraph
+/.codegraph
