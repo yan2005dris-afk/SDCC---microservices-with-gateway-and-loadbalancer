@@ -11,6 +11,7 @@ import com.distribuidos.order.model.Order;
 import com.distribuidos.order.model.OrderItem;
 import com.distribuidos.order.observability.MdcKeys;
 import com.distribuidos.order.repository.OrderRepository;
+import com.distribuidos.order.saga.OrderSagaOrchestrator;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -24,6 +25,7 @@ import java.util.function.Supplier;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
@@ -60,9 +62,10 @@ public class OrderCommandService {
   private final InventoryStockClient inventoryStockClient;
   private final TransactionTemplate writeTransaction;
   private final TransactionTemplate primaryRead;
+  private final OrderSagaOrchestrator sagaOrchestrator;
 
   /**
-   * Crea el servicio.
+   * Crea el servicio sin orquestador de Saga (compatibilidad con pruebas unitarias heredadas).
    *
    * @param orderRepository repositorio de pedidos.
    * @param inventoryStockClient cliente de inventario.
@@ -74,12 +77,32 @@ public class OrderCommandService {
       InventoryStockClient inventoryStockClient,
       PlatformTransactionManager transactionManager,
       @Value("${sdcc.order.write-timeout:1s}") Duration writeTimeout) {
+    this(orderRepository, inventoryStockClient, transactionManager, writeTimeout, null);
+  }
+
+  /**
+   * Crea el servicio con orquestación completa de Saga.
+   *
+   * @param orderRepository repositorio de pedidos.
+   * @param inventoryStockClient cliente de inventario.
+   * @param transactionManager gestor de transacciones.
+   * @param writeTimeout tiempo máximo de la transacción de escritura (presupuesto del Gateway).
+   * @param sagaOrchestrator orquestador de Saga, o {@code null} en modo directo.
+   */
+  @Autowired
+  public OrderCommandService(
+      OrderRepository orderRepository,
+      InventoryStockClient inventoryStockClient,
+      PlatformTransactionManager transactionManager,
+      @Value("${sdcc.order.write-timeout:1s}") Duration writeTimeout,
+      OrderSagaOrchestrator sagaOrchestrator) {
     this.orderRepository = orderRepository;
     this.inventoryStockClient = inventoryStockClient;
     this.writeTransaction = new TransactionTemplate(transactionManager);
     this.writeTransaction.setTimeout((int) Math.max(1, writeTimeout.toSeconds()));
     this.primaryRead = new TransactionTemplate(transactionManager);
     this.primaryRead.setReadOnly(true);
+    this.sagaOrchestrator = sagaOrchestrator;
   }
 
   /**
@@ -106,6 +129,38 @@ public class OrderCommandService {
       if (existing.isPresent()) {
         logResult(orderNumber, request, "REPLAYED");
         return OrderCreation.replayed(existing.get());
+      }
+    }
+
+    if (sagaOrchestrator != null) {
+      try {
+        OrderResponse saved = sagaOrchestrator.orchestrate(request, orderNumber);
+        logResult(orderNumber, request, "CREATED");
+        return OrderCreation.created(saved);
+      } catch (DataIntegrityViolationException ex) {
+        Optional<OrderResponse> winner =
+            key == null ? Optional.empty() : findOnPrimary(orderNumber);
+        if (winner.isPresent()) {
+          logResult(orderNumber, request, "REPLAYED");
+          return OrderCreation.replayed(winner.get());
+        }
+        throw compensateAndFail(orderNumber, request, ex);
+      }
+    }
+
+    if (sagaOrchestrator != null) {
+      try {
+        OrderResponse saved = sagaOrchestrator.orchestrate(request, orderNumber);
+        logResult(orderNumber, request, "CREATED");
+        return OrderCreation.created(saved);
+      } catch (DataIntegrityViolationException ex) {
+        Optional<OrderResponse> winner =
+            key == null ? Optional.empty() : findOnPrimary(orderNumber);
+        if (winner.isPresent()) {
+          logResult(orderNumber, request, "REPLAYED");
+          return OrderCreation.replayed(winner.get());
+        }
+        throw compensateAndFail(orderNumber, request, ex);
       }
     }
 

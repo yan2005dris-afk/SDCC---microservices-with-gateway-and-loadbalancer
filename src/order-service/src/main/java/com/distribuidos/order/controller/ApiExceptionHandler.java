@@ -7,6 +7,7 @@ import com.distribuidos.order.loadbalancer.InventoryUnavailableException;
 import com.distribuidos.order.loadbalancer.ProductNotFoundException;
 import com.distribuidos.order.loadbalancer.StockUnavailableException;
 import com.distribuidos.order.observability.InstanceIdentity;
+import com.distribuidos.order.saga.SagaStepRejectedException;
 import com.distribuidos.order.service.OrderPersistenceException;
 import com.distribuidos.order.service.OrderRejectedException;
 import org.slf4j.Logger;
@@ -112,6 +113,24 @@ public class ApiExceptionHandler {
   public ResponseEntity<ApiErrorResponse> handleContract(InventoryContractException ex) {
     log.error("order.create result=INVENTORY_CONTRACT_ERROR", ex);
     return error(HttpStatus.BAD_GATEWAY, "Respuesta inválida de inventario");
+  }
+
+  /**
+   * Un paso posterior a la reserva falló o fue rechazado y la Saga fue compensada: {@code 422}.
+   *
+   * @param ex excepción de Saga compensada.
+   * @return respuesta de error.
+   */
+  @ExceptionHandler(SagaStepRejectedException.class)
+  public ResponseEntity<ApiErrorResponse> handleSagaRejected(SagaStepRejectedException ex) {
+    log.warn(
+        "saga.rejected orderNumber={} sagaStatus={} reason={}",
+        ex.orderNumber(),
+        ex.sagaStatus(),
+        ex.getMessage());
+    return error(
+        HttpStatus.UNPROCESSABLE_ENTITY,
+        "Pedido compensado (" + ex.sagaStatus() + "): " + ex.getMessage());
   }
 
   private ResponseEntity<ApiErrorResponse> error(HttpStatus status, String message) {
