@@ -19,3 +19,40 @@ CREATE TABLE IF NOT EXISTS order_items (
     unit_price NUMERIC(10, 2) NOT NULL CHECK (unit_price >= 0),
     subtotal NUMERIC(12, 2) NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS order_sagas (
+    id BIGSERIAL PRIMARY KEY,
+    order_number VARCHAR(64) UNIQUE NOT NULL,
+    status VARCHAR(40) NOT NULL,
+    current_step VARCHAR(64) NOT NULL,
+    correlation_id VARCHAR(128) NOT NULL,
+    failure_reason TEXT,
+    version BIGINT NOT NULL DEFAULT 0,
+    created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS outbox_events (
+    id BIGSERIAL PRIMARY KEY,
+    event_id VARCHAR(64) UNIQUE NOT NULL,
+    aggregate_type VARCHAR(64) NOT NULL,
+    aggregate_id VARCHAR(64) NOT NULL,
+    event_type VARCHAR(100) NOT NULL,
+    event_version VARCHAR(16) NOT NULL DEFAULT 'v1',
+    routing_key VARCHAR(120) NOT NULL,
+    correlation_id VARCHAR(128) NOT NULL,
+    payload TEXT NOT NULL,
+    status VARCHAR(24) NOT NULL DEFAULT 'PENDING',
+    retry_count INT NOT NULL DEFAULT 0,
+    created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    published_at TIMESTAMP WITH TIME ZONE
+);
+
+CREATE TABLE IF NOT EXISTS inbox_processed_events (
+    id BIGSERIAL PRIMARY KEY,
+    event_id VARCHAR(64) UNIQUE NOT NULL,
+    event_type VARCHAR(100) NOT NULL,
+    consumer_name VARCHAR(80) NOT NULL,
+    correlation_id VARCHAR(128) NOT NULL,
+    processed_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP
+);

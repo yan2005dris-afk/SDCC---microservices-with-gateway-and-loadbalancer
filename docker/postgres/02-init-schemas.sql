@@ -39,6 +39,50 @@ CREATE INDEX IF NOT EXISTS idx_orders_status ON orders(status);
 CREATE INDEX IF NOT EXISTS idx_orders_customer_email ON orders(customer_email);
 CREATE INDEX IF NOT EXISTS idx_order_items_order_id ON order_items(order_id);
 
+-- Estado persistido de Saga de pedidos (order-service es propietario)
+CREATE TABLE IF NOT EXISTS order_sagas (
+    id BIGSERIAL PRIMARY KEY,
+    order_number VARCHAR(64) UNIQUE NOT NULL,
+    status VARCHAR(40) NOT NULL,
+    current_step VARCHAR(64) NOT NULL,
+    correlation_id VARCHAR(128) NOT NULL,
+    failure_reason TEXT,
+    version BIGINT NOT NULL DEFAULT 0,
+    created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE INDEX IF NOT EXISTS idx_order_sagas_status ON order_sagas(status);
+
+-- Outbox transaccional: eventos pendientes de publicación a RabbitMQ
+CREATE TABLE IF NOT EXISTS outbox_events (
+    id BIGSERIAL PRIMARY KEY,
+    event_id VARCHAR(64) UNIQUE NOT NULL,
+    aggregate_type VARCHAR(64) NOT NULL,
+    aggregate_id VARCHAR(64) NOT NULL,
+    event_type VARCHAR(100) NOT NULL,
+    event_version VARCHAR(16) NOT NULL DEFAULT 'v1',
+    routing_key VARCHAR(120) NOT NULL,
+    correlation_id VARCHAR(128) NOT NULL,
+    payload TEXT NOT NULL,
+    status VARCHAR(24) NOT NULL DEFAULT 'PENDING',
+    retry_count INT NOT NULL DEFAULT 0,
+    created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    published_at TIMESTAMP WITH TIME ZONE
+);
+
+CREATE INDEX IF NOT EXISTS idx_outbox_events_status_created ON outbox_events(status, created_at);
+
+-- Inbox idempotente: registro único de eventId procesados
+CREATE TABLE IF NOT EXISTS inbox_processed_events (
+    id BIGSERIAL PRIMARY KEY,
+    event_id VARCHAR(64) UNIQUE NOT NULL,
+    event_type VARCHAR(100) NOT NULL,
+    consumer_name VARCHAR(80) NOT NULL,
+    correlation_id VARCHAR(128) NOT NULL,
+    processed_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
 -- Conexión a inventory_db para crear el esquema de inventario
 \c inventory_db
 
