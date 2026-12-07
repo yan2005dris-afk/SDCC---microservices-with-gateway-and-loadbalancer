@@ -1,0 +1,186 @@
+{
+  "vhosts": [
+    {
+      "name": "/"
+    }
+  ],
+  "exchanges": [
+    {
+      "name": "sdcc.orders.events",
+      "vhost": "/",
+      "type": "topic",
+      "durable": true,
+      "auto_delete": false,
+      "internal": false,
+      "arguments": {}
+    },
+    {
+      "name": "sdcc.orders.dlx",
+      "vhost": "/",
+      "type": "topic",
+      "durable": true,
+      "auto_delete": false,
+      "internal": false,
+      "arguments": {}
+    }
+  ],
+  "queues": [
+    {
+      "name": "orders.payment.queue",
+      "vhost": "/",
+      "durable": true,
+      "auto_delete": false,
+      "arguments": {
+        "x-dead-letter-exchange": "sdcc.orders.dlx"
+      }
+    },
+    {
+      "name": "orders.fulfillment.queue",
+      "vhost": "/",
+      "durable": true,
+      "auto_delete": false,
+      "arguments": {
+        "x-dead-letter-exchange": "sdcc.orders.dlx"
+      }
+    },
+    {
+      "name": "orders.saga.events.queue",
+      "vhost": "/",
+      "durable": true,
+      "auto_delete": false,
+      "arguments": {
+        "x-dead-letter-exchange": "sdcc.orders.dlx"
+      }
+    },
+    {
+      "name": "orders.audit.queue",
+      "vhost": "/",
+      "durable": true,
+      "auto_delete": false,
+      "arguments": {
+        "x-dead-letter-exchange": "sdcc.orders.dlx"
+      }
+    },
+    {
+      "name": "orders.dlq",
+      "vhost": "/",
+      "durable": true,
+      "auto_delete": false,
+      "arguments": {}
+    }
+  ],
+  "bindings": [
+    {
+      "source": "sdcc.orders.events",
+      "vhost": "/",
+      "destination": "orders.payment.queue",
+      "destination_type": "queue",
+      "routing_key": "order.inventory.reserved.v1",
+      "arguments": {}
+    },
+    {
+      "source": "sdcc.orders.events",
+      "vhost": "/",
+      "destination": "orders.payment.queue",
+      "destination_type": "queue",
+      "routing_key": "order.payment.requested.v1",
+      "arguments": {}
+    },
+    {
+      "source": "sdcc.orders.events",
+      "vhost": "/",
+      "destination": "orders.payment.queue",
+      "destination_type": "queue",
+      "routing_key": "order.compensation.requested.v1",
+      "arguments": {}
+    },
+    {
+      "source": "sdcc.orders.events",
+      "vhost": "/",
+      "destination": "orders.fulfillment.queue",
+      "destination_type": "queue",
+      "routing_key": "order.payment.authorized.v1",
+      "arguments": {}
+    },
+    {
+      "source": "sdcc.orders.events",
+      "vhost": "/",
+      "destination": "orders.fulfillment.queue",
+      "destination_type": "queue",
+      "routing_key": "order.fulfillment.requested.v1",
+      "arguments": {}
+    },
+    {
+      "source": "sdcc.orders.events",
+      "vhost": "/",
+      "destination": "orders.saga.events.queue",
+      "destination_type": "queue",
+      "routing_key": "order.payment.authorized.v1",
+      "arguments": {}
+    },
+    {
+      "source": "sdcc.orders.events",
+      "vhost": "/",
+      "destination": "orders.saga.events.queue",
+      "destination_type": "queue",
+      "routing_key": "order.payment.rejected.v1",
+      "arguments": {}
+    },
+    {
+      "source": "sdcc.orders.events",
+      "vhost": "/",
+      "destination": "orders.saga.events.queue",
+      "destination_type": "queue",
+      "routing_key": "order.fulfillment.completed.v1",
+      "arguments": {}
+    },
+    {
+      "source": "sdcc.orders.events",
+      "vhost": "/",
+      "destination": "orders.saga.events.queue",
+      "destination_type": "queue",
+      "routing_key": "order.fulfillment.failed.v1",
+      "arguments": {}
+    },
+    {
+      "source": "sdcc.orders.events",
+      "vhost": "/",
+      "destination": "orders.audit.queue",
+      "destination_type": "queue",
+      "routing_key": "order.created.v1",
+      "arguments": {}
+    },
+    {
+      "source": "sdcc.orders.events",
+      "vhost": "/",
+      "destination": "orders.audit.queue",
+      "destination_type": "queue",
+      "routing_key": "order.completed.v1",
+      "arguments": {}
+    },
+    {
+      "source": "sdcc.orders.events",
+      "vhost": "/",
+      "destination": "orders.audit.queue",
+      "destination_type": "queue",
+      "routing_key": "order.compensated.v1",
+      "arguments": {}
+    },
+    {
+      "source": "sdcc.orders.events",
+      "vhost": "/",
+      "destination": "orders.audit.queue",
+      "destination_type": "queue",
+      "routing_key": "order.failed.v1",
+      "arguments": {}
+    },
+    {
+      "source": "sdcc.orders.dlx",
+      "vhost": "/",
+      "destination": "orders.dlq",
+      "destination_type": "queue",
+      "routing_key": "#",
+      "arguments": {}
+    }
+  ]
+}

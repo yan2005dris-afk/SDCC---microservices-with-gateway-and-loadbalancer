@@ -107,6 +107,33 @@ services:
       - sdcc-network
 
   # ---------------------------------------------------------------------------
+  # MESSAGE BROKER: RABBITMQ (TOPOLOGÍA DURABLE + MANAGEMENT UI)
+  # ---------------------------------------------------------------------------
+  rabbitmq:
+    image: rabbitmq:3.13-management
+    container_name: rabbitmq
+    ports:
+      - "${RABBITMQ_PORT:-5672}:5672"
+      - "${RABBITMQ_MGMT_PORT:-15672}:15672"
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:-sdcc_user}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:-sdcc_demo_change_me}
+      RABBITMQ_DEFAULT_VHOST: ${RABBITMQ_VHOST:-/}
+    volumes:
+      - rabbitmq_data:/var/lib/rabbitmq
+      - ./docker/rabbitmq/rabbitmq.conf:/etc/rabbitmq/rabbitmq.conf:ro
+      - ./docker/rabbitmq/definitions.json:/etc/rabbitmq/definitions.json:ro
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "check_running"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    restart: unless-stopped
+    networks:
+      - sdcc-network
+
+  # ---------------------------------------------------------------------------
   # DISCOVERY SERVER: NETFLIX EUREKA
   # ---------------------------------------------------------------------------
   eureka-server:
@@ -193,6 +220,11 @@ services:
       - DB_REPLICA2_URL=jdbc:postgresql://postgres-replica2:5432/orders_db
       - DB_USER=${POSTGRES_USER:-admin}
       - DB_PASSWORD=${POSTGRES_PASSWORD:-admin_demo_change_me}
+      - RABBITMQ_HOST=rabbitmq
+      - RABBITMQ_PORT=5672
+      - RABBITMQ_USER=${RABBITMQ_USER:-sdcc_user}
+      - RABBITMQ_PASSWORD=${RABBITMQ_PASSWORD:-sdcc_demo_change_me}
+      - RABBITMQ_VHOST=${RABBITMQ_VHOST:-/}
       - SPRING_PROFILES_ACTIVE=docker
     healthcheck:
       test: ["CMD", "curl", "-fs", "http://localhost:8081/actuator/health/readiness"]
@@ -212,6 +244,8 @@ services:
       postgres-replica2:
         condition: service_healthy
       eureka-server:
+        condition: service_healthy
+      rabbitmq:
         condition: service_healthy
     networks:
       - sdcc-network
@@ -237,6 +271,11 @@ services:
       - DB_REPLICA2_URL=jdbc:postgresql://postgres-replica2:5432/orders_db
       - DB_USER=${POSTGRES_USER:-admin}
       - DB_PASSWORD=${POSTGRES_PASSWORD:-admin_demo_change_me}
+      - RABBITMQ_HOST=rabbitmq
+      - RABBITMQ_PORT=5672
+      - RABBITMQ_USER=${RABBITMQ_USER:-sdcc_user}
+      - RABBITMQ_PASSWORD=${RABBITMQ_PASSWORD:-sdcc_demo_change_me}
+      - RABBITMQ_VHOST=${RABBITMQ_VHOST:-/}
       - SPRING_PROFILES_ACTIVE=docker
     healthcheck:
       test: ["CMD", "curl", "-fs", "http://localhost:8081/actuator/health/readiness"]
@@ -256,6 +295,8 @@ services:
       postgres-replica2:
         condition: service_healthy
       eureka-server:
+        condition: service_healthy
+      rabbitmq:
         condition: service_healthy
     networks:
       - sdcc-network
@@ -306,3 +347,4 @@ volumes:
   pg_primary_data:
   pg_replica1_data:
   pg_replica2_data:
+  rabbitmq_data:
