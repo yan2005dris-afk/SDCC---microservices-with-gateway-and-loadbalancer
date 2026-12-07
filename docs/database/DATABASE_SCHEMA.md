@@ -57,6 +57,46 @@ CREATE INDEX idx_orders_status ON orders(status);
 CREATE INDEX idx_orders_customer_email ON orders(customer_email);
 CREATE INDEX idx_order_items_order_id ON order_items(order_id);
 CREATE INDEX idx_order_items_product_code ON order_items(product_code);
+
+-- 4. Estado de Saga de Pedidos (ownership exclusivo de order-service)
+CREATE TABLE order_sagas (
+    id BIGSERIAL PRIMARY KEY,
+    order_number VARCHAR(64) UNIQUE NOT NULL,
+    status VARCHAR(40) NOT NULL,
+    current_step VARCHAR(64) NOT NULL,
+    correlation_id VARCHAR(128) NOT NULL,
+    failure_reason TEXT,
+    version BIGINT NOT NULL DEFAULT 0,
+    created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+-- 5. Outbox Transaccional (eventos guardados en la misma transacción que la Saga)
+CREATE TABLE outbox_events (
+    id BIGSERIAL PRIMARY KEY,
+    event_id VARCHAR(64) UNIQUE NOT NULL,
+    aggregate_type VARCHAR(64) NOT NULL,
+    aggregate_id VARCHAR(64) NOT NULL,
+    event_type VARCHAR(100) NOT NULL,
+    event_version VARCHAR(16) NOT NULL DEFAULT 'v1',
+    routing_key VARCHAR(120) NOT NULL,
+    correlation_id VARCHAR(128) NOT NULL,
+    payload TEXT NOT NULL,
+    status VARCHAR(24) NOT NULL DEFAULT 'PENDING',
+    retry_count INT NOT NULL DEFAULT 0,
+    created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    published_at TIMESTAMP WITH TIME ZONE
+);
+
+-- 6. Inbox Idempotente (event_id único impide reprocesar el mismo evento)
+CREATE TABLE inbox_processed_events (
+    id BIGSERIAL PRIMARY KEY,
+    event_id VARCHAR(64) UNIQUE NOT NULL,
+    event_type VARCHAR(100) NOT NULL,
+    consumer_name VARCHAR(80) NOT NULL,
+    correlation_id VARCHAR(128) NOT NULL,
+    processed_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
 ```
 
 ---
