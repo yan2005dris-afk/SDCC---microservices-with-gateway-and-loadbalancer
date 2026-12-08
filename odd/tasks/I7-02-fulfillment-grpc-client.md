@@ -116,3 +116,12 @@ Invocar la operación gRPC de Go desde un flujo real de order-service.
 ## Dependencias y paralelismo
 Depende de #25. Puede integrarse en paralelo con #24 y #27 cuando Go esté disponible.
 ```
+
+**L2 (2026-12-08) — Avance:**
+
+- `FulfillmentGrpcStepClient` con `withDeadlineAfter` explícito, metadata `x-correlation-id`, mapeo READY/FAILED y errores: INVALID_ARGUMENT → `IllegalArgumentException`; UNAVAILABLE/DEADLINE_EXCEEDED/otros → `FulfillmentUnavailableException` (nunca devuelve READY ante error).
+- `FulfillmentClientConfig`: `ManagedChannel` plaintext a `sdcc.fulfillment.host:port`, shutdown en cierre, `@ConditionalOnProperty`.
+- `SagaClientsConfig`: stub solo con `sdcc.fulfillment.enabled=false`.
+- `application.yml` + `compose.yaml`: `SDCC_FULFILLMENT_*`.
+- Tests: 5 in-process (incluye deadline y metadata) + 2 de wiring.
+- E2E Docker: Go arriba → 201; Go detenido → 422 compensado sin éxito falso; Go restaurado → 201 tras reconexión. Evidencia: `odd/verification/I7-02-grpc-e2e-2026-12-08.md`.
