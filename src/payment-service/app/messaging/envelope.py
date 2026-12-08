@@ -6,6 +6,8 @@ import json
 from datetime import datetime, timezone
 from uuid import uuid4
 
+from ..domain import iso_z
+
 REQUIRED_FIELDS = (
     "eventId",
     "eventType",
@@ -26,12 +28,6 @@ ROUTING_KEYS = {
 
 class EnvelopeError(ValueError):
     """Raised when a message does not match the business envelope contract."""
-
-
-def _iso_z(moment: datetime) -> str:
-    if moment.tzinfo is None:
-        moment = moment.replace(tzinfo=timezone.utc)
-    return moment.astimezone(timezone.utc).isoformat().replace("+00:00", "Z")
 
 
 def parse_envelope(raw: bytes | str) -> dict:
@@ -62,7 +58,7 @@ def build_envelope(
         "eventId": event_id or str(uuid4()),
         "eventType": event_type,
         "eventVersion": "v1",
-        "occurredAt": _iso_z(occurred_at or datetime.now(timezone.utc)),
+        "occurredAt": iso_z(occurred_at or datetime.now(timezone.utc)),
         "correlationId": correlation_id,
         "aggregateId": aggregate_id,
         "producer": producer,
