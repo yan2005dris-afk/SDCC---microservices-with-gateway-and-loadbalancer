@@ -1,0 +1,159 @@
+package main
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"log"
+	"net"
+	"os"
+	"os/signal"
+	"syscall"
+	"time"
+
+	_ "github.com/jackc/pgx/v5/stdlib"
+	"github.com/rabbitmq/amqp091-go"
+	"github.com/yan2005dris-afk/sdcc/fulfillment/internal/fulfillment/adapters/grpc"
+	"github.com/yan2005dris-afk/sdcc/fulfillment/internal/fulfillment/adapters/postgres"
+	"github.com/yan2005dris-afk/sdcc/fulfillment/internal/fulfillment/adapters/rabbitmq"
+	"github.com/yan2005dris-afk/sdcc/fulfillment/internal/fulfillment/app"
+	"github.com/yan2005dris-afk/sdcc/fulfillment/internal/shared/platform"
+)
+
+func main() {
+	if err := run(); err != nil && !errors.Is(err, context.Canceled) {
+		log.Fatal(err)
+	}
+}
+
+func run() error {
+	config, err := platform.LoadConfig()
+	if err != nil {
+		return fmt.Errorf("load configuration: %w", err)
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	dependencies, err := openDependencies(ctx, config)
+	if err != nil {
+		return err
+	}
+	defer dependencies.Close()
+	return serve(ctx, dependencies, config.GRPCAddress)
+}
+
+type runtimeDependencies struct {
+	database         *sql.DB
+	connection       *amqp091.Connection
+	publisherChannel *amqp091.Channel
+	consumerChannel  *amqp091.Channel
+	service          *app.Service
+	consumer         *rabbitmq.Consumer
+}
+
+func openDependencies(ctx context.Context, config platform.Config) (_ *runtimeDependencies, err error) {
+	dependencies := &runtimeDependencies{}
+	defer func() {
+		if err != nil {
+			dependencies.Close()
+		}
+	}()
+	dependencies.database, err = sql.Open("pgx", config.DatabaseURL)
+	if err != nil {
+		return nil, fmt.Errorf("open postgres: %w", err)
+	}
+	dependencies.database.SetMaxOpenConns(10)
+	dependencies.database.SetMaxIdleConns(5)
+	startupCtx, cancelStartup := context.WithTimeout(ctx, 10*time.Second)
+	defer cancelStartup()
+	if err = dependencies.database.PingContext(startupCtx); err != nil {
+		return nil, fmt.Errorf("connect postgres: %w", err)
+	}
+	dependencies.connection, err = amqp091.Dial(config.RabbitMQURL)
+	if err != nil {
+		return nil, fmt.Errorf("connect rabbitmq: %w", err)
+	}
+	dependencies.publisherChannel, err = dependencies.connection.Channel()
+	if err != nil {
+		return nil, fmt.Errorf("open rabbitmq publisher channel: %w", err)
+	}
+	publisher, err := rabbitmq.NewPublisher(dependencies.publisherChannel)
+	if err != nil {
+		return nil, err
+	}
+	dependencies.consumerChannel, err = dependencies.connection.Channel()
+	if err != nil {
+		return nil, fmt.Errorf("open rabbitmq consumer channel: %w", err)
+	}
+	dependencies.service = app.NewService(postgres.NewSQLRepository(dependencies.database), publisher)
+	dependencies.consumer, err = rabbitmq.NewConsumer(dependencies.consumerChannel, dependencies.service)
+	if err != nil {
+		return nil, err
+	}
+	return dependencies, nil
+}
+
+func (d *runtimeDependencies) Close() {
+	if d.consumerChannel != nil {
+		_ = d.consumerChannel.Close()
+	}
+	if d.publisherChannel != nil {
+		_ = d.publisherChannel.Close()
+	}
+	if d.connection != nil {
+		_ = d.connection.Close()
+	}
+	if d.database != nil {
+		_ = d.database.Close()
+	}
+}
+
+func serve(ctx context.Context, dependencies *runtimeDependencies, address string) error {
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	listener, err := net.Listen("tcp", address)
+	if err != nil {
+		return fmt.Errorf("listen on %s: %w", address, err)
+	}
+	defer listener.Close()
+	server := grpc.NewServer(dependencies.service)
+	consumerDone := make(chan error, 1)
+	go func() { consumerDone <- dependencies.consumer.Run(ctx) }()
+	serverDone := make(chan error, 1)
+	go func() { serverDone <- server.Serve(listener) }()
+	go runOutboxDispatcher(ctx, dependencies.service)
+	log.Printf("fulfillment-service listening on %s", address)
+
+	select {
+	case <-ctx.Done():
+		server.GracefulStop()
+		return ctx.Err()
+	case err := <-serverDone:
+		if err != nil {
+			return fmt.Errorf("serve gRPC: %w", err)
+		}
+		return nil
+	case err := <-consumerDone:
+		if err != nil && !errors.Is(err, context.Canceled) {
+			server.Stop()
+			return fmt.Errorf("consume RabbitMQ events: %w", err)
+		}
+		server.GracefulStop()
+		return err
+	}
+}
+
+func runOutboxDispatcher(ctx context.Context, service *app.Service) {
+	ticker := time.NewTicker(time.Second)
+	defer ticker.Stop()
+	for {
+		if err := service.DispatchPending(ctx); err != nil && !errors.Is(err, context.Canceled) {
+			log.Printf("dispatch fulfillment outbox: %v", err)
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+		}
+	}
+}

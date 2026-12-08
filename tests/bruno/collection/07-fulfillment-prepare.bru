@@ -1,0 +1,35 @@
+meta {
+  name: 07 - Fulfillment PrepareOrder OK (gRPC)
+  type: grpc
+  seq: 7
+}
+
+grpc {
+  url: grpc://localhost:9090
+  method: /sdcc.fulfillment.v1.FulfillmentService/PrepareOrder
+  body: grpc
+  protoPath: ../../../docs/api-contracts/proto/fulfillment.proto
+  auth: none
+  methodType: unary
+}
+
+metadata {
+  x-correlation-id: cid-bruno-001
+}
+
+body:grpc {
+  name: message 1
+  content: '''
+    {
+      "order_number": "ORD-BRUNO-001",
+      "correlation_id": "cid-bruno-001",
+      "items": [
+        {
+          "product_code": "PROD-001",
+          "product_name": "Laptop",
+          "quantity": 1
+        }
+      ]
+    }
+  '''
+}

@@ -13,7 +13,7 @@ Ningún microservicio accede directamente a la base de datos o tablas privadas d
 | **Pedidos, Saga, Outbox e Inbox** | `order-service` | Java 21 / Spring Boot | `orders_db` (PostgreSQL Primary + Réplicas WAL) | `orders`, `order_items`, `order_audit_logs`, `order_sagas`, `outbox_events`, `inbox_processed_events` |
 | **Catálogo, Stock y Reservas** | `inventory-service` | Java 21 / Spring Boot | `inventory_db` (PostgreSQL Primary) | `inventory_products`, `stock_movement_history` |
 | **Pagos y Autorizaciones** | `payment-service` | Python (FastAPI / Flask) | `payments_db` (PostgreSQL / SQLite dedicado) | `payments`, `payment_inbox_events` |
-| **Preparación / Empaquetado** | `fulfillment-service` | Go (gRPC) | `fulfillment_db` (PostgreSQL / SQLite dedicado) | `fulfillments`, `fulfillment_inbox_events` |
+| **Preparación / Empaquetado** | `fulfillment-service` | Go (gRPC) | `fulfillment_db` (PostgreSQL / SQLite dedicado) | `fulfillments`, `fulfillment_inbox_events`, `fulfillment_outbox_events` |
 
 ---
 
@@ -235,4 +235,4 @@ sequenceDiagram
 1. **`eventId`:** UUID v4 único por evento emitido. Todo consumidor debe persistir el `eventId` en su tabla de Inbox (`inbox_processed_events` o equivalente) con restricción `UNIQUE (event_id)` dentro de la misma transacción que procesa el mensaje; si ya existe, descarta el duplicado con `ACK`.
 2. **`correlationId`:** Se toma de la cabecera HTTP `X-Correlation-Id` (o se genera en el Gateway/`order-service`), se propaga a `inventory-service`, `payment-service`, `fulfillment-service` (gRPC metadata `x-correlation-id`), RabbitMQ (`correlationId` en envelope y propiedad AMQP) y en todos los logs (`cid=...`).
 3. **`timestamps`:** Formato ISO-8601 en UTC (`TIMESTAMP WITH TIME ZONE` en PostgreSQL).
-4. **Outbox Transaccional:** `order-service` guarda la mutación de `orders` / `order_sagas` y el registro en `outbox_events` dentro de una única transacción local en `PRIMARY`.
+4. **Outbox Transaccional:** `order-service` guarda la mutación de `orders` / `order_sagas` y el registro en `outbox_events` dentro de una única transacción local en `PRIMARY`. `fulfillment-service` guarda la preparación y su `fulfillment_outbox_events` en una única transacción local antes de publicar el resultado; los mensajes se publican con confirmación y pueden reintentarse conservando el mismo `eventId`.
