@@ -26,8 +26,8 @@ import org.springframework.transaction.annotation.Transactional;
  * re-dirige una Saga terminada.
  *
  * <p><b>Restricción de autoridad:</b> la transición de la Saga es responsabilidad del orquestador
- * síncrono REST. Este consumidor solo registra eventos para observabilidad y aplica compensación
- * si aún hay pago pendiente.
+ * síncrono REST. Este consumidor solo registra eventos para observabilidad y aplica compensación si
+ * aún hay pago pendiente.
  */
 @Component
 public class PaymentEventConsumer {
@@ -93,8 +93,7 @@ public class PaymentEventConsumer {
       // Solo registra y loguea; la Saga ya fue avanzada por la llamada REST síncrona del
       // orquestador. Este consumidor ofrece observabilidad y, en el futuro, podría aplicar
       // compensación si la Saga aún estuviera en PAYMENT_PENDING (no sucede en flujo normal).
-      var saga =
-          sagaRepository.findByOrderNumber(orderNumber).orElse(null);
+      var saga = sagaRepository.findByOrderNumber(orderNumber).orElse(null);
       if (saga != null) {
         log.info(
             "payment.event.processed orderNumber={} sagaStatus={} eventStatus={} cid={}",
