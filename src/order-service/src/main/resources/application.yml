@@ -82,6 +82,12 @@ sdcc:
     confirm-timeout: ${SDCC_OUTBOX_CONFIRM_TIMEOUT:5s}
     batch-size: ${SDCC_OUTBOX_BATCH_SIZE:50}
     exchange: ${SDCC_OUTBOX_EXCHANGE:sdcc.orders.events}
+  payment:
+    # payment-service es Python y no se registra en Eureka: URL directa, sin LoadBalancer.
+    enabled: ${SDCC_PAYMENT_ENABLED:true}
+    base-url: ${SDCC_PAYMENT_BASE_URL:http://payment-service:8084}
+    connect-timeout: ${SDCC_PAYMENT_CONNECT_TIMEOUT:300ms}
+    read-timeout: ${SDCC_PAYMENT_READ_TIMEOUT:1200ms}
   inventory:
     base-url: ${SDCC_INVENTORY_BASE_URL:http://inventory-service}
     # Presupuesto de POST /api/orders (timelimiter del Gateway = 3 s):
