@@ -299,5 +299,9 @@ Depende de #25. Puede integrarse en paralelo con #24 y #27 cuando Go esté dispo
 Tras `git merge --ff-only origin/develop` (HEAD `e50c86c` → `0c4faad`), se confirma:
 - ✅ **Task G (S13) ya implementado upstream**: #27 `feat/i8-outbox-dispatcher` → `OutboxDispatcher`, `RabbitOutboxPublisher` (+ publisher confirms/recovery) y tests. Se retira de #24; solo verificar config.
 - ✅ `fulfillment-service` (#25) ya está en `develop` (Go gRPC + Pact) y agrega `fulfillment_db` (NO `payments_db`).
-- ❌ Sigue faltando `payment-service` Python, `payments_db` + tablas `payments`/`payment_inbox_events`, adaptador REST Java y consumidor `@RabbitListener` de eventos de pago.
-- **Pendiente de decisión:** Task H (S14) sigue sin implementar. Su valor es bajo mientras la Saga sea síncrona por REST; recomendación: posponerla y cerrar #24 con Python + adaptador REST.
+- ✅ `payment-service` Python (Tasks A-F) está 100% implementado: scaffold, `payments_db`, REST (POST/GET), RabbitMQ consumidor/productor, adaptador REST Java, Compose, scripts, tests.
+- ✅ **Task H (S14) implementada:** `PaymentEventConsumer` (`@RabbitListener` sobre `orders.saga.events.queue`) con dedupe por `eventId` e `InboxProcessedEvent`, observabilidad, NACK/requeue en error.
+
+**L4 (2026-12-08) — Decisión de cerrar #24 con Task H implementada:**
+
+Se implementa Task H (consumidor Java idempotente) para completar el flujo de observabilidad de eventos de pago, aunque la autoridad de transición de Saga permanece síncrona (REST). Restricción de diseño respetada: consumidor solo registra/loguea; no re-dirige Saga completada.
