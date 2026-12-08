@@ -225,6 +225,11 @@ services:
       - RABBITMQ_USER=${RABBITMQ_USER:-sdcc_user}
       - RABBITMQ_PASSWORD=${RABBITMQ_PASSWORD:-sdcc_demo_change_me}
       - RABBITMQ_VHOST=${RABBITMQ_VHOST:-/}
+      - SDCC_OUTBOX_ENABLED=${SDCC_OUTBOX_ENABLED:-true}
+      - SDCC_OUTBOX_POLL_INTERVAL=${SDCC_OUTBOX_POLL_INTERVAL:-1s}
+      - SDCC_OUTBOX_CONFIRM_TIMEOUT=${SDCC_OUTBOX_CONFIRM_TIMEOUT:-5s}
+      - SDCC_OUTBOX_BATCH_SIZE=${SDCC_OUTBOX_BATCH_SIZE:-50}
+      - SDCC_OUTBOX_EXCHANGE=${SDCC_OUTBOX_EXCHANGE:-sdcc.orders.events}
       - SPRING_PROFILES_ACTIVE=docker
     healthcheck:
       test: ["CMD", "curl", "-fs", "http://localhost:8081/actuator/health/readiness"]
@@ -276,6 +281,11 @@ services:
       - RABBITMQ_USER=${RABBITMQ_USER:-sdcc_user}
       - RABBITMQ_PASSWORD=${RABBITMQ_PASSWORD:-sdcc_demo_change_me}
       - RABBITMQ_VHOST=${RABBITMQ_VHOST:-/}
+      - SDCC_OUTBOX_ENABLED=${SDCC_OUTBOX_ENABLED:-true}
+      - SDCC_OUTBOX_POLL_INTERVAL=${SDCC_OUTBOX_POLL_INTERVAL:-1s}
+      - SDCC_OUTBOX_CONFIRM_TIMEOUT=${SDCC_OUTBOX_CONFIRM_TIMEOUT:-5s}
+      - SDCC_OUTBOX_BATCH_SIZE=${SDCC_OUTBOX_BATCH_SIZE:-50}
+      - SDCC_OUTBOX_EXCHANGE=${SDCC_OUTBOX_EXCHANGE:-sdcc.orders.events}
       - SPRING_PROFILES_ACTIVE=docker
     healthcheck:
       test: ["CMD", "curl", "-fs", "http://localhost:8081/actuator/health/readiness"]
