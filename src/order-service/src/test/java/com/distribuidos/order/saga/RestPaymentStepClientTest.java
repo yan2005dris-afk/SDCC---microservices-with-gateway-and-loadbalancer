@@ -79,4 +79,18 @@ class RestPaymentStepClientTest {
         PaymentUnavailableException.class,
         () -> client.authorize("ORD-3", "a@b.invalid", new BigDecimal("10.00"), "cid-3"));
   }
+
+  @Test
+  void unavailableOnTimeout() {
+    server
+        .expect(requestTo(BASE + "/api/payments"))
+        .andRespond(
+            request -> {
+              throw new java.net.SocketTimeoutException("read timed out");
+            });
+
+    assertThrows(
+        PaymentUnavailableException.class,
+        () -> client.authorize("ORD-4", "a@b.invalid", new BigDecimal("10.00"), "cid-4"));
+  }
 }
