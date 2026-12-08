@@ -11,10 +11,11 @@ INVENTORY_RESERVED = "order.inventory.reserved"
 COMPENSATION_REQUESTED = "order.compensation.requested"
 
 
-def _publish_outcome(record, publisher) -> None:
+def build_payment_outcome_event(record) -> dict:
+    """Build the business event published after a payment decision (shared with pact tests)."""
     authorized = record.status == AUTHORIZED
     event_type = "order.payment.authorized" if authorized else "order.payment.rejected"
-    envelope = build_envelope(
+    return build_envelope(
         event_type=event_type,
         aggregate_id=record.order_number,
         correlation_id=record.correlation_id,
@@ -25,7 +26,10 @@ def _publish_outcome(record, publisher) -> None:
             "amount": float(record.amount),
         },
     )
-    publisher.publish(envelope)
+
+
+def _publish_outcome(record, publisher) -> None:
+    publisher.publish(build_payment_outcome_event(record))
 
 
 def handle_event(envelope: dict, service: PaymentService, publisher) -> str:

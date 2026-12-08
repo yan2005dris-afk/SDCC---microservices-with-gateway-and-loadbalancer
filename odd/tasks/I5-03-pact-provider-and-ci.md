@@ -63,3 +63,10 @@ entonces puedes hacer un odd para cada uno de los puntos que hay que corregir pa
 ```
 
 Punto asignado: pacto `fulfillment-service-payment-service` pendiente + ausencia de CI para payment-service.
+
+**L2 (2026-12-08) — Avance:**
+
+- `handlers.py`: extraído `build_payment_outcome_event(record)`; el productor y el test de pacto usan la misma construcción.
+- `tests/test_pact_provider.py`: verifica el mensaje asíncrono del pacto contra el evento real de payment-service (sin broker). Valida `eventType`, `eventVersion`, `producer`, `aggregateId`, `correlationId` y cada campo del `payload`; de los dinámicos (`eventId`, `occurredAt`) solo exige presencia.
+- `.github/workflows/ci-payment-service.yml`: pytest en `src/payment-service` con filtros de path (`src/payment-service/**`, `tests/pacts/**`).
+- **Límite:** no se usa el framework Pact completo (no hay broker en CI); es una verificación de compatibilidad por archivo. Si se agrega un broker, migrar a `pact_verifier`.
