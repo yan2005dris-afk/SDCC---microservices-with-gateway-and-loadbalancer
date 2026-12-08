@@ -11,6 +11,7 @@ import com.distribuidos.order.datasource.health.ReplicaStatus;
 import com.distribuidos.order.dto.OrderResponse;
 import com.distribuidos.order.loadbalancer.InventoryStockClient;
 import com.distribuidos.order.loadbalancer.ReservedStock;
+import com.distribuidos.order.saga.PaymentStepClient;
 import java.math.BigDecimal;
 import java.sql.Connection;
 import java.sql.DriverManager;
@@ -80,6 +81,7 @@ class OrderReadRoutingIT {
   @Container static final PostgreSQLContainer<?> REPLICA_2 = node();
 
   @MockitoBean private InventoryStockClient inventoryStockClient;
+  @MockitoBean private PaymentStepClient paymentStepClient;
   @Autowired private TestRestTemplate rest;
 
   private static PostgreSQLContainer<?> node() {
@@ -142,9 +144,11 @@ class OrderReadRoutingIT {
   void writesGoOnlyToPrimary() throws SQLException {
     when(inventoryStockClient.reserve(any(), anyInt(), any()))
         .thenReturn(new ReservedStock("PROD-001", "Laptop", new BigDecimal("1899.99")));
+    when(paymentStepClient.authorize(any(), any(), any(), any()))
+        .thenReturn(new PaymentStepClient.PaymentResult("PAY-001", "AUTHORIZED"));
     HttpHeaders headers = headers("Content-Type", MediaType.APPLICATION_JSON_VALUE);
-    // unitPrice enviado por el cliente se ignora: manda el precio de inventario (ORD-06).
-    String body = "{\"productCode\":\"PROD-001\",\"quantity\":2,\"unitPrice\":1.00}";
+    // Precio lo fija inventario (ORD-06), no se acepta del cliente.
+    String body = "{\"productCode\":\"PROD-001\",\"quantity\":2}";
 
     ResponseEntity<OrderResponse> response =
         rest.postForEntity("/api/orders", new HttpEntity<>(body, headers), OrderResponse.class);

@@ -230,6 +230,10 @@ services:
       - SDCC_OUTBOX_CONFIRM_TIMEOUT=${SDCC_OUTBOX_CONFIRM_TIMEOUT:-5s}
       - SDCC_OUTBOX_BATCH_SIZE=${SDCC_OUTBOX_BATCH_SIZE:-50}
       - SDCC_OUTBOX_EXCHANGE=${SDCC_OUTBOX_EXCHANGE:-sdcc.orders.events}
+      - SDCC_PAYMENT_ENABLED=${SDCC_PAYMENT_ENABLED:-true}
+      - SDCC_PAYMENT_BASE_URL=http://payment-service:8084
+      - SDCC_PAYMENT_CONNECT_TIMEOUT=${SDCC_PAYMENT_CONNECT_TIMEOUT:-300ms}
+      - SDCC_PAYMENT_READ_TIMEOUT=${SDCC_PAYMENT_READ_TIMEOUT:-1200ms}
       - SPRING_PROFILES_ACTIVE=docker
     healthcheck:
       test: ["CMD", "curl", "-fs", "http://localhost:8081/actuator/health/readiness"]
@@ -251,6 +255,8 @@ services:
       eureka-server:
         condition: service_healthy
       rabbitmq:
+        condition: service_healthy
+      payment-service:
         condition: service_healthy
     networks:
       - sdcc-network
@@ -286,6 +292,10 @@ services:
       - SDCC_OUTBOX_CONFIRM_TIMEOUT=${SDCC_OUTBOX_CONFIRM_TIMEOUT:-5s}
       - SDCC_OUTBOX_BATCH_SIZE=${SDCC_OUTBOX_BATCH_SIZE:-50}
       - SDCC_OUTBOX_EXCHANGE=${SDCC_OUTBOX_EXCHANGE:-sdcc.orders.events}
+      - SDCC_PAYMENT_ENABLED=${SDCC_PAYMENT_ENABLED:-true}
+      - SDCC_PAYMENT_BASE_URL=http://payment-service:8084
+      - SDCC_PAYMENT_CONNECT_TIMEOUT=${SDCC_PAYMENT_CONNECT_TIMEOUT:-300ms}
+      - SDCC_PAYMENT_READ_TIMEOUT=${SDCC_PAYMENT_READ_TIMEOUT:-1200ms}
       - SPRING_PROFILES_ACTIVE=docker
     healthcheck:
       test: ["CMD", "curl", "-fs", "http://localhost:8081/actuator/health/readiness"]
@@ -307,6 +317,8 @@ services:
       eureka-server:
         condition: service_healthy
       rabbitmq:
+        condition: service_healthy
+      payment-service:
         condition: service_healthy
     networks:
       - sdcc-network
@@ -378,6 +390,48 @@ services:
       rabbitmq:
         condition: service_healthy
     restart: unless-stopped
+    networks:
+      - sdcc-network
+
+  # ---------------------------------------------------------------------------
+  # MICROSERVICIO: PAYMENT SERVICE (Python + FastAPI + RabbitMQ)
+  # ---------------------------------------------------------------------------
+  payment-service:
+    build:
+      context: ./src/payment-service
+      dockerfile: Dockerfile
+    container_name: payment-service
+    stop_grace_period: 30s
+    ports:
+      - "${PAYMENT_HTTP_PORT:-8084}:8084"
+    environment:
+      PORT: 8084
+      PAYMENT_DB_URL: postgresql://${POSTGRES_USER:-admin}:${POSTGRES_PASSWORD:-admin_demo_change_me}@postgres-primary:5432/payments_db
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_PORT: 5672
+      RABBITMQ_USER: ${RABBITMQ_USER:-sdcc_user}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-sdcc_demo_change_me}
+      RABBITMQ_VHOST: ${RABBITMQ_VHOST:-/}
+      PAYMENT_QUEUE: orders.payment.queue
+      PAYMENT_EXCHANGE: sdcc.orders.events
+      PAYMENT_FORCE_OUTCOME: ${PAYMENT_FORCE_OUTCOME:-}
+      PAYMENT_CONSUMER_ENABLED: ${PAYMENT_CONSUMER_ENABLED:-true}
+    healthcheck:
+      test:
+        - "CMD"
+        - "python"
+        - "-c"
+        - "import urllib.request; urllib.request.urlopen('http://localhost:8084/health', timeout=3)"
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    restart: unless-stopped
+    depends_on:
+      postgres-primary:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
     networks:
       - sdcc-network
 

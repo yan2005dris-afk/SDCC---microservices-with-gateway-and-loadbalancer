@@ -2,6 +2,7 @@
 CREATE DATABASE orders_db;
 CREATE DATABASE inventory_db;
 CREATE DATABASE fulfillment_db;
+CREATE DATABASE payments_db;
 
 -- Conexión a orders_db para crear el esquema de pedidos
 \c orders_db

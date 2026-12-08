@@ -104,7 +104,7 @@ resilience4j:
         wait-duration-in-open-state: 10s
         failure-rate-threshold: 50
         slow-call-rate-threshold: 100
-        slow-call-duration-threshold: 3s
+        slow-call-duration-threshold: 6s
     instances:
       orderCircuitBreaker:
         base-config: default
@@ -113,7 +113,9 @@ resilience4j:
   timelimiter:
     configs:
       default:
-        timeout-duration: 3s
+        # POST /api/orders encadena inventario (≈2 s) + pago (≈1.5 s) + escritura.
+        # 6 s deja margen para la compensación antes de que el Gateway corte.
+        timeout-duration: 6s
 
 eureka:
   client:
