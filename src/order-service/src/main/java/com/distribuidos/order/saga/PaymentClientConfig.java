@@ -24,10 +24,7 @@ public class PaymentClientConfig {
     requestFactory.setConnectTimeout(properties.connectTimeout());
     requestFactory.setReadTimeout(properties.readTimeout());
     RestClient restClient =
-        RestClient.builder()
-            .baseUrl(properties.baseUrl())
-            .requestFactory(requestFactory)
-            .build();
+        RestClient.builder().baseUrl(properties.baseUrl()).requestFactory(requestFactory).build();
     return new RestPaymentStepClient(restClient, objectMapper);
   }
 }

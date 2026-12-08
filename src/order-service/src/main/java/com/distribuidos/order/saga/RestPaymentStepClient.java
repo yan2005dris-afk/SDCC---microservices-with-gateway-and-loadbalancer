@@ -14,8 +14,8 @@ import org.springframework.web.client.RestClientResponseException;
 /**
  * Adaptador REST real hacia {@code payment-service}.
  *
- * <p>Traduce la respuesta al contrato de la Saga: {@code 200 AUTHORIZED} → autorizado;
- * {@code 402/422} → {@code REJECTED} (el orquestador compensa); timeout/5xx → {@link
+ * <p>Traduce la respuesta al contrato de la Saga: {@code 200 AUTHORIZED} → autorizado; {@code
+ * 402/422} → {@code REJECTED} (el orquestador compensa); timeout/5xx → {@link
  * PaymentUnavailableException} (el orquestador compensa y responde error).
  */
 public class RestPaymentStepClient implements PaymentStepClient {
