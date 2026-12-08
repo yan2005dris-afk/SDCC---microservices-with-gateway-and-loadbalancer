@@ -10,6 +10,7 @@ COPY inventory-service/pom.xml ./inventory-service/
 
 RUN apt-get update && apt-get install -y maven && mvn dependency:go-offline -B -pl order-service || true
 
+COPY proto ./proto
 COPY order-service/src ./order-service/src
 RUN mvn clean package -DskipTests -pl order-service
 

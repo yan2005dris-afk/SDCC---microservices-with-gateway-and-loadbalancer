@@ -181,7 +181,7 @@ sequenceDiagram
 ### 5.2 Contrato gRPC `order-service` (Java) → `fulfillment-service` (Go)
 
 - **Host en Compose:** `fulfillment-service:9090` (configurable vía `SDCC_FULFILLMENT_GRPC_TARGET`).
-- **Archivo `.proto` canónico:** [`docs/api-contracts/proto/fulfillment.proto`](../api-contracts/proto/fulfillment.proto)
+- **Archivo `.proto` canónico:** [`src/proto/fulfillment.proto`](../../src/proto/fulfillment.proto)
 - **Operaciones unary:**
   - `PrepareOrder(PrepareOrderRequest) returns (PrepareOrderResponse)`
   - `GetPreparationStatus(GetPreparationStatusRequest) returns (PrepareOrderResponse)`

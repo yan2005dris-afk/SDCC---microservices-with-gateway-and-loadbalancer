@@ -41,4 +41,4 @@ Requiere Docker. Desde cualquier directorio del repositorio:
 ./src/fulfillment-service/generate-proto.sh
 ```
 
-El script genera stubs Go desde `docs/api-contracts/proto/fulfillment.proto` usando `namely/protoc-all:1.51_0`.
+El script genera stubs Go desde `src/proto/fulfillment.proto` usando `namely/protoc-all:1.51_0`.

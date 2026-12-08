@@ -7,14 +7,14 @@ from ..service import PaymentService
 from .envelope import build_envelope
 
 PAYMENT_REQUESTED = "order.payment.requested"
-INVENTORY_RESERVED = "order.inventory.reserved"
 COMPENSATION_REQUESTED = "order.compensation.requested"
 
 
-def _publish_outcome(record, publisher) -> None:
+def build_payment_outcome_event(record) -> dict:
+    """Build the business event published after a payment decision (shared with pact tests)."""
     authorized = record.status == AUTHORIZED
     event_type = "order.payment.authorized" if authorized else "order.payment.rejected"
-    envelope = build_envelope(
+    return build_envelope(
         event_type=event_type,
         aggregate_id=record.order_number,
         correlation_id=record.correlation_id,
@@ -25,7 +25,10 @@ def _publish_outcome(record, publisher) -> None:
             "amount": float(record.amount),
         },
     )
-    publisher.publish(envelope)
+
+
+def _publish_outcome(record, publisher) -> None:
+    publisher.publish(build_payment_outcome_event(record))
 
 
 def handle_event(envelope: dict, service: PaymentService, publisher) -> str:
@@ -49,8 +52,6 @@ def handle_event(envelope: dict, service: PaymentService, publisher) -> str:
         service.compensate(payload["orderNumber"], correlation_id)
         return "compensated"
 
-    if event_type == INVENTORY_RESERVED:
-        # El pago se dispara con order.payment.requested; este evento es informativo.
-        return "ignored"
-
+    # order.inventory.reserved es informativo (el pago se dispara con
+    # order.payment.requested); cualquier otro evento se ignora.
     return "ignored"

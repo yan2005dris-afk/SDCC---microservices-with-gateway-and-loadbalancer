@@ -6,7 +6,7 @@ docker run --rm \
   --security-opt label=disable \
   --user "$(id -u):$(id -g)" \
   -v "$repo_root:/workspace" \
-  -w /workspace/docs/api-contracts/proto \
+  -w /workspace/src/proto \
   namely/protoc-all:1.51_0 \
   -f fulfillment.proto \
   -l go \

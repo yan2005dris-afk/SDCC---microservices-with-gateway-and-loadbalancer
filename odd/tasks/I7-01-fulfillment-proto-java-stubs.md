@@ -77,3 +77,11 @@
 ...
 - Java usa stubs generados desde el `.proto` acordado.
 ```
+
+**L2 (2026-12-08) — Avance:**
+
+- El `.proto` ya existía en `docs/api-contracts/proto/fulfillment.proto` (mi `glob` inicial no lo vio por el cwd). Se movió a `src/proto/fulfillment.proto` como única fuente y dentro del contexto Docker `./src`; se actualizaron `generate-proto.sh`, el README de fulfillment y `SAGA_DOMAIN_AND_CONTRACTS.md`.
+- Contenido byte-idéntico (rename), así que los stubs Go siguen válidos. No se regeneró Go porque el toolchain local (protoc 36) difiere del header (protoc 3.21.6) y el diff no sería significativo.
+- `order-service`: `protobuf-maven-plugin` 0.6.1 + `os-maven-plugin` 1.7.1, protoc 3.25.5, grpc-java 1.68.1, deps `grpc-netty-shaded`/`grpc-protobuf`/`grpc-stub`.
+- `Dockerfile`: `COPY proto ./proto` (el contexto de build es `./src`).
+- Verificación: `FulfillmentStubGenerationTest` ✅, `mvn verify -pl order-service` ✅, `docker compose build order-service-1` ✅.
