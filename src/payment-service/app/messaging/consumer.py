@@ -54,7 +54,9 @@ class PaymentConsumer:
     def _run(self) -> None:
         self._connection = self._connect()
         channel = self._connection.channel()
-        channel.queue_declare(queue=self._settings.payment_queue, durable=True)
+        # La topología (DLX, argumentos) la declara docker/rabbitmq/definitions.json.
+        # Redeclararla aquí con otros argumentos rompe con PRECONDITION_FAILED.
+        channel.queue_declare(queue=self._settings.payment_queue, passive=True)
         channel.basic_qos(prefetch_count=1)
         publisher = PaymentEventPublisher(channel, self._settings.exchange)
         channel.basic_consume(
@@ -74,15 +76,18 @@ class PaymentConsumer:
             channel.basic_nack(delivery_tag=method.delivery_tag, requeue=False)
             return
 
-        if self._repository.inbox_seen(
-            envelope["eventId"], envelope["eventType"], envelope["correlationId"]
-        ):
+        if self._repository.is_processed(envelope["eventId"]):
             logger.info("duplicate eventId=%s; ack", envelope["eventId"])
             channel.basic_ack(delivery_tag=method.delivery_tag)
             return
 
         try:
             action = handle_event(envelope, self._service, publisher)
+            # Marcar solo tras el éxito: si el handler falla, el evento no queda
+            # como procesado y puede reintentarse desde la DLQ.
+            self._repository.mark_processed(
+                envelope["eventId"], envelope["eventType"], envelope["correlationId"]
+            )
             logger.info(
                 "event=%s order=%s action=%s cid=%s",
                 envelope["eventType"],

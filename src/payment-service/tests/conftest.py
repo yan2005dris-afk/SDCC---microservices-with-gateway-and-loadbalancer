@@ -34,11 +34,11 @@ class InMemoryPaymentRepository:
         self.payments[order_number] = updated
         return updated
 
-    def inbox_seen(self, event_id, event_type, correlation_id):
-        if event_id in self.inbox:
-            return True
+    def is_processed(self, event_id):
+        return event_id in self.inbox
+
+    def mark_processed(self, event_id, event_type, correlation_id):
         self.inbox.add(event_id)
-        return False
 
 
 @pytest.fixture

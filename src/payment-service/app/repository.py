@@ -22,8 +22,12 @@ class PaymentRepository(Protocol):
         self, order_number: str, status: str, reason: str | None
     ) -> PaymentRecord | None: ...
 
-    def inbox_seen(self, event_id: str, event_type: str, correlation_id: str) -> bool:
-        """Return True when the event was already processed (or is being processed now)."""
+    def is_processed(self, event_id: str) -> bool:
+        """Return True when the event was already processed successfully."""
+        ...
+
+    def mark_processed(self, event_id: str, event_type: str, correlation_id: str) -> None:
+        """Record an event as processed (idempotent)."""
         ...
 
 
@@ -91,20 +95,22 @@ class PostgresPaymentRepository:
         self._conn.commit()
         return self.get_by_order_number(order_number)
 
-    def inbox_seen(self, event_id: str, event_type: str, correlation_id: str) -> bool:
+    def is_processed(self, event_id: str) -> bool:
+        with self._conn.cursor() as cur:
+            cur.execute("SELECT 1 FROM payment_inbox_events WHERE event_id = %s", (event_id,))
+            return cur.fetchone() is not None
+
+    def mark_processed(self, event_id: str, event_type: str, correlation_id: str) -> None:
         with self._conn.cursor() as cur:
             cur.execute(
                 """
                 INSERT INTO payment_inbox_events (event_id, event_type, correlation_id)
                 VALUES (%s, %s, %s)
                 ON CONFLICT (event_id) DO NOTHING
-                RETURNING event_id
                 """,
                 (event_id, event_type, correlation_id),
             )
-            inserted = cur.fetchone()
         self._conn.commit()
-        return inserted is None
 
 
 def _to_record(row) -> PaymentRecord:

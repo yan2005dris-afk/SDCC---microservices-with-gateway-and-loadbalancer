@@ -16,6 +16,8 @@ logger = logging.getLogger("payment-service")
 def create_app(settings: Settings | None = None, service: PaymentService | None = None) -> FastAPI:
     """Build the ASGI app. Pass ``service`` in tests to avoid touching PostgreSQL."""
     settings = settings or Settings.from_env()
+    # Sin esto el root logger queda en WARNING y se pierden los logs INFO con cid.
+    logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s %(message)s")
     app = FastAPI(title="payment-service", version="1.0.0")
     app.state.settings = settings
     provided_service = service is not None
