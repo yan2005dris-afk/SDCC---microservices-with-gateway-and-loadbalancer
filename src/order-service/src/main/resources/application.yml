@@ -15,6 +15,16 @@ spring:
   lifecycle:
     # Tiempo máximo para drenar las peticiones en curso.
     timeout-per-shutdown-phase: 20s
+  rabbitmq:
+    host: ${RABBITMQ_HOST:localhost}
+    port: ${RABBITMQ_PORT:5672}
+    username: ${RABBITMQ_USER:guest}
+    password: ${RABBITMQ_PASSWORD:}
+    virtual-host: ${RABBITMQ_VHOST:/}
+    publisher-confirm-type: correlated
+    publisher-returns: true
+    template:
+      mandatory: true
   jpa:
     # Cada transacción usa su propia sesión y libera la conexión al terminar. Con la
     # sesión abierta durante toda la petición, los intentos de failover la compartirían.
@@ -66,6 +76,12 @@ logging:
     level: "%5p [cid=%X{correlationId:-} inst=%X{instanceId:-} db=%X{dbNode:-}]"
 
 sdcc:
+  outbox:
+    enabled: ${SDCC_OUTBOX_ENABLED:true}
+    poll-interval: ${SDCC_OUTBOX_POLL_INTERVAL:1s}
+    confirm-timeout: ${SDCC_OUTBOX_CONFIRM_TIMEOUT:5s}
+    batch-size: ${SDCC_OUTBOX_BATCH_SIZE:50}
+    exchange: ${SDCC_OUTBOX_EXCHANGE:sdcc.orders.events}
   inventory:
     base-url: ${SDCC_INVENTORY_BASE_URL:http://inventory-service}
     # Presupuesto de POST /api/orders (timelimiter del Gateway = 3 s):

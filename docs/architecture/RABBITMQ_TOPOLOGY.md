@@ -28,11 +28,17 @@ Este documento describe la configuración reproducible de RabbitMQ en `compose.y
 
 ---
 
-## 3. Cómo Inspeccionar RabbitMQ
+## 3. Dispatcher Outbox y entrega at-least-once
+
+`order-service` consulta periódicamente los eventos `PENDING` de `outbox_events` en el primario y publica mensajes persistentes al exchange `sdcc.orders.events`. Cada fila se marca `PUBLISHED` y recibe `published_at` solo después de un publisher confirm `ACK` y de verificar que RabbitMQ no devolvió el mensaje. Ante desconexión, `NACK`, retorno o timeout, el dispatcher incrementa `retry_count`, conserva la fila `PENDING` y vuelve a intentarlo en los siguientes ciclos, incluso cuando RabbitMQ se recupere.
+
+La entrega es **at-least-once**, no exactly-once: si RabbitMQ confirma el mensaje y el proceso cae antes de confirmar en PostgreSQL el cambio a `PUBLISHED`, la fila seguirá `PENDING` y se publicará nuevamente. Los reintentos conservan el mismo `eventId` y el mismo `messageId`; cada consumidor debe deduplicar usando ese identificador (por ejemplo, `inbox_processed_events`, `fulfillment_inbox_events` o `payment_inbox_events`) antes de aplicar efectos de negocio.
+
+## 4. Cómo Inspeccionar RabbitMQ
 
 1. **Consola Web (Management UI):**
    - Abrir `http://localhost:15672` (o el puerto configurado en `RABBITMQ_MGMT_PORT`).
-   - Iniciar sesión con `RABBITMQ_USER` / `RABBITMQ_PASSWORD` definidos en `.env` (por defecto en `.env.example`: `sdcc_user` / `sdcc_demo_change_me`).
+   - Iniciar sesión con `RABBITMQ_USER` / `RABBITMQ_PASSWORD` definidos en el entorno.
 2. **CLI dentro del contenedor:**
    ```bash
    docker compose exec rabbitmq rabbitmqctl list_exchanges
