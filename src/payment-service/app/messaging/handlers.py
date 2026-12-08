@@ -7,7 +7,6 @@ from ..service import PaymentService
 from .envelope import build_envelope
 
 PAYMENT_REQUESTED = "order.payment.requested"
-INVENTORY_RESERVED = "order.inventory.reserved"
 COMPENSATION_REQUESTED = "order.compensation.requested"
 
 
@@ -53,8 +52,6 @@ def handle_event(envelope: dict, service: PaymentService, publisher) -> str:
         service.compensate(payload["orderNumber"], correlation_id)
         return "compensated"
 
-    if event_type == INVENTORY_RESERVED:
-        # El pago se dispara con order.payment.requested; este evento es informativo.
-        return "ignored"
-
+    # order.inventory.reserved es informativo (el pago se dispara con
+    # order.payment.requested); cualquier otro evento se ignora.
     return "ignored"
