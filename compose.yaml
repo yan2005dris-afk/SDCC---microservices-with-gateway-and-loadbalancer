@@ -19,8 +19,8 @@ services:
     ]
     volumes:
       - pg_primary_data:/var/lib/postgresql/data
-      - ./docker/postgres/01-replication.sh:/docker-entrypoint-initdb.d/01-replication.sh:ro
-      - ./docker/postgres/02-init-schemas.sql:/docker-entrypoint-initdb.d/02-init-schemas.sql:ro
+      - ./docker/postgres/01-replication.sh:/docker-entrypoint-initdb.d/01-replication.sh:ro,z
+      - ./docker/postgres/02-init-schemas.sql:/docker-entrypoint-initdb.d/02-init-schemas.sql:ro,z
     # Puerto del HOST configurable (5435 por defecto para no chocar con un PostgreSQL
     # local en 5432). Dentro de la red sdcc-network los servicios siguen usando 5432.
     ports:
@@ -57,7 +57,7 @@ services:
     entrypoint: ["/bin/bash", "/scripts/start-replica.sh"]
     volumes:
       - pg_replica1_data:/var/lib/postgresql/data
-      - ./docker/postgres/start-replica.sh:/scripts/start-replica.sh:ro
+      - ./docker/postgres/start-replica.sh:/scripts/start-replica.sh:ro,z
     ports:
       - "${PG_REPLICA1_PORT:-5433}:5432"
     # Sana solo si acepta conexiones Y opera como réplica (en recuperación).
@@ -90,7 +90,7 @@ services:
     entrypoint: ["/bin/bash", "/scripts/start-replica.sh"]
     volumes:
       - pg_replica2_data:/var/lib/postgresql/data
-      - ./docker/postgres/start-replica.sh:/scripts/start-replica.sh:ro
+      - ./docker/postgres/start-replica.sh:/scripts/start-replica.sh:ro,z
     ports:
       - "${PG_REPLICA2_PORT:-5434}:5432"
     # Sana solo si acepta conexiones Y opera como réplica (en recuperación).
@@ -121,8 +121,8 @@ services:
       RABBITMQ_DEFAULT_VHOST: ${RABBITMQ_VHOST:-/}
     volumes:
       - rabbitmq_data:/var/lib/rabbitmq
-      - ./docker/rabbitmq/rabbitmq.conf:/etc/rabbitmq/rabbitmq.conf:ro
-      - ./docker/rabbitmq/definitions.json:/etc/rabbitmq/definitions.json:ro
+      - ./docker/rabbitmq/rabbitmq.conf:/etc/rabbitmq/rabbitmq.conf:ro,z
+      - ./docker/rabbitmq/definitions.json:/etc/rabbitmq/definitions.json:ro,z
     healthcheck:
       test: ["CMD", "rabbitmq-diagnostics", "-q", "check_running"]
       interval: 10s
@@ -336,6 +336,38 @@ services:
         condition: service_healthy
       eureka-server:
         condition: service_healthy
+    networks:
+      - sdcc-network
+
+  # ---------------------------------------------------------------------------
+  # MICROSERVICIO: FULFILLMENT SERVICE (Go + gRPC)
+  # ---------------------------------------------------------------------------
+  fulfillment-service:
+    build:
+      context: ./src
+      dockerfile: fulfillment-service/Dockerfile
+    container_name: fulfillment-service
+    stop_grace_period: 30s
+    ports:
+      - "${FULFILLMENT_GRPC_PORT:-9090}:9090"
+    environment:
+      DB_HOST: postgres-primary
+      DB_PORT: 5432
+      DB_NAME: fulfillment_db
+      DB_USER: ${POSTGRES_USER:-admin}
+      DB_PASSWORD: ${POSTGRES_PASSWORD:-admin_demo_change_me}
+      DB_SSLMODE: disable
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_PORT: 5672
+      RABBITMQ_USER: ${RABBITMQ_USER:-sdcc_user}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-sdcc_demo_change_me}
+      RABBITMQ_VHOST: ${RABBITMQ_VHOST:-/}
+    depends_on:
+      postgres-primary:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    restart: unless-stopped
     networks:
       - sdcc-network
 

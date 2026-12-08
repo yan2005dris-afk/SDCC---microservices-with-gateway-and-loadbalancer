@@ -1,4 +1,21 @@
 {
+  "users": [
+    {
+      "name": "sdcc_user",
+      "password_hash": "Dg0NO5UPOOZztY1+DH2/pOFbu4wRgM1B+hdFQo4q4ep6b7c8",
+      "hashing_algorithm": "rabbit_password_hashing_sha256",
+      "tags": "administrator"
+    }
+  ],
+  "permissions": [
+    {
+      "user": "sdcc_user",
+      "vhost": "/",
+      "configure": ".*",
+      "write": ".*",
+      "read": ".*"
+    }
+  ],
   "vhosts": [
     {
       "name": "/"
