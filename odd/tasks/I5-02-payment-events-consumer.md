@@ -75,3 +75,15 @@ entonces puedes hacer un odd para cada uno de los puntos que hay que corregir pa
 ```
 
 Punto asignado: Task H (consumidor Java de eventos de pago), hoy diferida.
+
+**L2 (2026-12-08) — Decisión y avance:**
+
+El consumidor ya existía (`cb99c13`). Se decide **mantenerlo como consumidor de observabilidad idempotente** que NO dirige la Saga (la transición sigue siendo del orquestador síncrono REST). No se implementa compensación automática por evento rechazado: duplicaría el `release` de inventario y arriesgaría doble compensación.
+
+Alineado con este ODD:
+- S4: NACK sin requeue → DLX (`sdcc.orders.dlx`).
+- S5: propiedad `sdcc.payment.events.enabled` (default `true`) + `@ConditionalOnProperty` + wiring test.
+- S6: tests reales de `onMessage` (authorized en Saga terminada sin re-dirigir, duplicado por `eventId`, evento no-pago ignorado, fallo → nack sin requeue).
+- `isPaymentEvent` ahora es `static` y el test usa la implementación real (antes duplicaba la lógica).
+
+Pendiente por diseño: el escenario "rejected en PAYMENT_PENDING → compensación" de S6 queda delegado al orquestador.

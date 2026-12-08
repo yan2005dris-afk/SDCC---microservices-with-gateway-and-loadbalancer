@@ -88,6 +88,9 @@ sdcc:
     base-url: ${SDCC_PAYMENT_BASE_URL:http://payment-service:8084}
     connect-timeout: ${SDCC_PAYMENT_CONNECT_TIMEOUT:300ms}
     read-timeout: ${SDCC_PAYMENT_READ_TIMEOUT:1200ms}
+    events:
+      # Consumidor de eventos de pago (solo observabilidad; no dirige la Saga).
+      enabled: ${SDCC_PAYMENT_EVENTS_ENABLED:true}
   inventory:
     base-url: ${SDCC_INVENTORY_BASE_URL:http://inventory-service}
     # Presupuesto de POST /api/orders (timelimiter del Gateway = 3 s):

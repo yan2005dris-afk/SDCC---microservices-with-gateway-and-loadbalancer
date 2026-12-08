@@ -13,6 +13,7 @@ import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
 import org.springframework.amqp.core.Message;
 import org.springframework.amqp.rabbit.annotation.RabbitListener;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
@@ -30,6 +31,10 @@ import org.springframework.transaction.annotation.Transactional;
  * aún hay pago pendiente.
  */
 @Component
+@ConditionalOnProperty(
+    name = "sdcc.payment.events.enabled",
+    havingValue = "true",
+    matchIfMissing = true)
 public class PaymentEventConsumer {
 
   private static final Logger log = LoggerFactory.getLogger(PaymentEventConsumer.class);
@@ -127,10 +132,9 @@ public class PaymentEventConsumer {
           correlationId,
           ex.getMessage(),
           ex);
-      // NACK requeue. El mensaje volverá a la cola y se reintentará.
-      // En un entorno productivo, se enviaría a DLQ tras múltiples reintentos.
+      // Sin requeue: el mensaje va a la DLX (sdcc.orders.dlx) en vez de reintentarse en bucle.
       try {
-        channel.basicNack(message.getMessageProperties().getDeliveryTag(), false, true);
+        channel.basicNack(message.getMessageProperties().getDeliveryTag(), false, false);
       } catch (Exception nackError) {
         log.error(
             "event.nack.failed eventId={} cid={} nackError={}",
@@ -144,7 +148,7 @@ public class PaymentEventConsumer {
     }
   }
 
-  private boolean isPaymentEvent(String eventType) {
+  static boolean isPaymentEvent(String eventType) {
     return eventType != null
         && (eventType.equals("order.payment.authorized.v1")
             || eventType.equals("order.payment.rejected.v1")
