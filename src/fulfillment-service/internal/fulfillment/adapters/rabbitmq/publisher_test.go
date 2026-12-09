@@ -3,6 +3,8 @@ package rabbitmq
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -14,6 +16,8 @@ type fakePublisherChannel struct {
 	confirmations chan amqp091.Confirmation
 	returns       chan amqp091.Return
 	publication   amqp091.Publishing
+	exchange      string
+	routingKey    string
 	mandatory     bool
 	ack           bool
 	unroutable    bool
@@ -38,8 +42,9 @@ func (c *fakePublisherChannel) NotifyReturn(returns chan amqp091.Return) chan am
 	return returns
 }
 
-func (c *fakePublisherChannel) PublishWithContext(_ context.Context, _, routingKey string, mandatory, _ bool, publication amqp091.Publishing) error {
+func (c *fakePublisherChannel) PublishWithContext(_ context.Context, exchange, routingKey string, mandatory, _ bool, publication amqp091.Publishing) error {
 	c.publishCount++
+	c.exchange, c.routingKey = exchange, routingKey
 	c.publication = publication
 	c.mandatory = mandatory
 	if c.unroutable || c.unroutableAt[c.publishCount] {
@@ -51,6 +56,29 @@ func (c *fakePublisherChannel) PublishWithContext(_ context.Context, _, routingK
 	}
 	c.confirmations <- amqp091.Confirmation{Ack: ack, DeliveryTag: uint64(c.publishCount)}
 	return nil
+}
+
+func TestPublishRetryUsesRetryExchangeSourceQueueAndHeaders(t *testing.T) {
+	channel := &fakePublisherChannel{ack: true}
+	p, err := NewPublisher(channel)
+	if err != nil {
+		t.Fatal(err)
+	}
+	d := amqp091.Delivery{
+		Body: []byte("original"), ContentType: "application/json", CorrelationId: "cid",
+		MessageId: "event-1", Timestamp: time.Now(), Headers: amqp091.Table{"custom": "preserved"},
+	}
+	if err := p.PublishRetry(context.Background(), QueueName, d, 1, errors.New(strings.Repeat("x", 300))); err != nil {
+		t.Fatal(err)
+	}
+	m := channel.publication
+	if channel.exchange != RetryExchangeName || channel.routingKey != QueueName || !channel.mandatory ||
+		string(m.Body) != string(d.Body) || m.ContentType != d.ContentType || m.CorrelationId != d.CorrelationId ||
+		m.MessageId != d.MessageId || m.Timestamp != d.Timestamp || m.DeliveryMode != amqp091.Persistent ||
+		m.Headers[RetryCountHeader] != int64(1) || m.Headers[LastErrorHeader] != strings.Repeat("x", 256) ||
+		m.Headers["custom"] != "preserved" || d.Headers[RetryCountHeader] != nil {
+		t.Fatalf("unexpected retry publication: %s/%s %+v", channel.exchange, channel.routingKey, m)
+	}
 }
 
 func TestPublisherConsumesConfirmationAfterUnroutableMessage(t *testing.T) {

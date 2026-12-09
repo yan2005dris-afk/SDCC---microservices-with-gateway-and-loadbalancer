@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"log"
 	"time"
 
 	"github.com/yan2005dris-afk/sdcc/fulfillment/internal/fulfillment/domain"
@@ -65,7 +66,50 @@ CREATE TABLE IF NOT EXISTS fulfillment_outbox_events (
 	if _, err := db.ExecContext(ctx, schema); err != nil {
 		return fmt.Errorf("initialize sqlite schema: %w", err)
 	}
+	sqliteExists := func(ctx context.Context, name string) (bool, error) {
+		var exists bool
+		err := db.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM pragma_table_info('fulfillment_inbox_events') WHERE name = ?)", name).Scan(&exists)
+		return exists, err
+	}
+	return ensureInboxColumns(ctx, db, []inboxColumnDef{
+		{name: "occurred_at", clause: "occurred_at TIMESTAMP"},
+		{name: "aggregate_id", clause: "aggregate_id TEXT"},
+	}, sqliteExists)
+}
+
+type inboxColumnDef struct {
+	name   string
+	clause string // text after ADD COLUMN, dialect-specific
+}
+
+// ensureInboxColumns adds inbox metadata columns idempotently. A nil exists
+// checker means the dialect supports ADD COLUMN IF NOT EXISTS in the clause.
+func ensureInboxColumns(ctx context.Context, db *sql.DB, columns []inboxColumnDef, exists func(context.Context, string) (bool, error)) error {
+	for _, column := range columns {
+		if exists != nil {
+			present, err := exists(ctx, column.name)
+			if err != nil {
+				return fmt.Errorf("inspect inbox schema column %s: %w", column.name, err)
+			}
+			if present {
+				continue
+			}
+		}
+		if _, err := db.ExecContext(ctx, "ALTER TABLE fulfillment_inbox_events ADD COLUMN "+column.clause); err != nil {
+			return fmt.Errorf("migrate inbox column %s: %w", column.name, err)
+		}
+	}
 	return nil
+}
+
+// EnsurePostgresInboxColumns upgrades pre-existing fulfillment databases
+// (created before occurred_at/aggregate_id existed) at startup, mirroring
+// the SQLite path. Safe to call on every boot.
+func EnsurePostgresInboxColumns(ctx context.Context, db *sql.DB) error {
+	return ensureInboxColumns(ctx, db, []inboxColumnDef{
+		{name: "occurred_at", clause: "IF NOT EXISTS occurred_at TIMESTAMPTZ NULL"},
+		{name: "aggregate_id", clause: "IF NOT EXISTS aggregate_id VARCHAR(64) NULL"},
+	}, nil)
 }
 
 func (r *SQLRepository) Get(ctx context.Context, orderNumber string) (domain.Fulfillment, bool, error) {
@@ -115,21 +159,16 @@ func (r *SQLRepository) ProcessEvent(ctx context.Context, event domain.Fulfillme
 	if err != nil {
 		return fmt.Errorf("begin fulfillment event transaction: %w", err)
 	}
-	result, err := tx.ExecContext(ctx, `INSERT INTO fulfillment_inbox_events (event_id, event_type, correlation_id, processed_at)
-VALUES ($1, $2, $3, $4) ON CONFLICT (event_id) DO NOTHING`, event.EventID, event.EventType, event.CorrelationID, time.Now().UTC())
+	inserted, err := insertInbox(ctx, tx, event)
 	if err != nil {
 		tx.Rollback()
-		return fmt.Errorf("insert fulfillment inbox event: %w", err)
+		return err
 	}
-	rowsAffected, err := result.RowsAffected()
-	if err != nil {
-		tx.Rollback()
-		return fmt.Errorf("check fulfillment inbox insert: %w", err)
-	}
-	if rowsAffected == 0 {
+	if !inserted {
 		if err := tx.Commit(); err != nil {
 			return fmt.Errorf("commit duplicate fulfillment event: %w", err)
 		}
+		log.Printf("event=deduplicated eventId=%s cid=%s", event.EventID, event.CorrelationID)
 		return nil
 	}
 	if outbox.Fulfillment.OrderNumber != "" {
@@ -262,9 +301,19 @@ VALUES ($1, $2, $3)`, event.EventID, event.Fulfillment.FulfillmentID, event.Occu
 }
 
 func (r *SQLRepository) RecordInbox(ctx context.Context, eventID, eventType, correlationID string) (bool, error) {
-	const query = `INSERT INTO fulfillment_inbox_events (event_id, event_type, correlation_id, processed_at)
-VALUES ($1, $2, $3, $4) ON CONFLICT (event_id) DO NOTHING`
-	result, err := r.db.ExecContext(ctx, query, eventID, eventType, correlationID, time.Now().UTC())
+	return insertInbox(ctx, r.db, domain.FulfillmentEvent{EventID: eventID, EventType: eventType, CorrelationID: correlationID})
+}
+
+func insertInbox(ctx context.Context, db interface {
+	ExecContext(context.Context, string, ...any) (sql.Result, error)
+}, event domain.FulfillmentEvent) (bool, error) {
+	const query = `INSERT INTO fulfillment_inbox_events (event_id, event_type, correlation_id, processed_at, occurred_at, aggregate_id)
+VALUES ($1, $2, $3, $4, $5, NULLIF($6, '')) ON CONFLICT (event_id) DO NOTHING`
+	var occurredAt any
+	if !event.OccurredAt.IsZero() {
+		occurredAt = event.OccurredAt.UTC()
+	}
+	result, err := db.ExecContext(ctx, query, event.EventID, event.EventType, event.CorrelationID, time.Now().UTC(), occurredAt, event.AggregateID)
 	if err != nil {
 		return false, fmt.Errorf("insert fulfillment inbox event: %w", err)
 	}

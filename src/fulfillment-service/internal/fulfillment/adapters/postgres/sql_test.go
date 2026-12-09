@@ -2,6 +2,7 @@ package postgres_test
 
 import (
 	"context"
+	"database/sql"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -13,6 +14,61 @@ import (
 	"github.com/yan2005dris-afk/sdcc/fulfillment/internal/fulfillment/adapters/postgres"
 	"github.com/yan2005dris-afk/sdcc/fulfillment/internal/fulfillment/domain"
 )
+
+func TestProcessEventPersistsInboxMetadata(t *testing.T) {
+	ctx := context.Background()
+	db, repo, err := postgres.OpenSQLite(ctx, ":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	event := domain.FulfillmentEvent{
+		EventID: "event-1", EventType: "order.fulfillment.requested", CorrelationID: "cid",
+		OccurredAt: time.Date(2026, 12, 8, 10, 0, 0, 0, time.UTC), AggregateID: "ORD-1",
+	}
+	if err := repo.ProcessEvent(ctx, event, domain.OutboxEvent{}); err != nil {
+		t.Fatal(err)
+	}
+	var occurredAt time.Time
+	var aggregateID, cid string
+	if err := db.QueryRowContext(ctx, "SELECT occurred_at, aggregate_id, correlation_id FROM fulfillment_inbox_events WHERE event_id = $1", event.EventID).
+		Scan(&occurredAt, &aggregateID, &cid); err != nil {
+		t.Fatal(err)
+	}
+	if !occurredAt.Equal(event.OccurredAt) || aggregateID != event.AggregateID || cid != event.CorrelationID {
+		t.Fatalf("unexpected metadata: %s %s %s", occurredAt, aggregateID, cid)
+	}
+}
+
+// Regression: a database created before occurred_at/aggregate_id existed is
+// upgraded idempotently at startup, so inbox inserts keep working.
+func TestInitSQLiteSchemaUpgradesLegacyInboxIdempotently(t *testing.T) {
+	ctx := context.Background()
+	db, err := sql.Open("sqlite", ":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	db.SetMaxOpenConns(1)
+	if _, err := db.ExecContext(ctx, `CREATE TABLE fulfillment_inbox_events (
+		event_id TEXT PRIMARY KEY, event_type TEXT NOT NULL,
+		correlation_id TEXT NOT NULL, processed_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP)`); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		if err := postgres.InitSQLiteSchema(ctx, db); err != nil {
+			t.Fatal(err)
+		}
+	}
+	repo := postgres.NewSQLRepository(db)
+	event := domain.FulfillmentEvent{
+		EventID: "legacy-1", EventType: "order.fulfillment.requested", CorrelationID: "cid",
+		OccurredAt: time.Date(2026, 12, 8, 10, 0, 0, 0, time.UTC), AggregateID: "ORD-9",
+	}
+	if err := repo.ProcessEvent(ctx, event, domain.OutboxEvent{}); err != nil {
+		t.Fatal(err)
+	}
+}
 
 func TestSQLiteRepositoryPersistsFulfillmentAndInboxIdempotently(t *testing.T) {
 	ctx := context.Background()

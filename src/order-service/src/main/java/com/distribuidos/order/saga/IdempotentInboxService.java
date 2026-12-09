@@ -4,6 +4,7 @@ import com.distribuidos.order.datasource.DbNode;
 import com.distribuidos.order.datasource.RoutingContextHolder;
 import com.distribuidos.order.model.InboxProcessedEvent;
 import com.distribuidos.order.repository.InboxProcessedEventRepository;
+import org.hibernate.exception.ConstraintViolationException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -54,22 +55,32 @@ public class IdempotentInboxService {
       String consumerName,
       String correlationId,
       Runnable action) {
-    if (inboxRepository.existsByEventId(eventId)) {
-      log.info(
-          "inbox.duplicate eventId={} consumer={} cid={}", eventId, consumerName, correlationId);
-      return false;
-    }
+    return processIdempotently(
+        new InboxEventMetadata(eventId, eventType, consumerName, correlationId, null, null),
+        action);
+  }
 
+  public boolean processIdempotently(InboxEventMetadata meta, Runnable action) {
     RoutingContextHolder.set(DbNode.PRIMARY);
     try {
       Boolean processed =
           writeTransaction.execute(
               tx -> {
+                if (inboxRepository.existsByEventId(meta.eventId())) {
+                  log.info(
+                      "inbox.duplicate eventId={} consumer={} cid={}",
+                      meta.eventId(),
+                      meta.consumerName(),
+                      meta.correlationId());
+                  return Boolean.FALSE;
+                }
                 InboxProcessedEvent entry = new InboxProcessedEvent();
-                entry.setEventId(eventId);
-                entry.setEventType(eventType);
-                entry.setConsumerName(consumerName);
-                entry.setCorrelationId(correlationId);
+                entry.setEventId(meta.eventId());
+                entry.setEventType(meta.eventType());
+                entry.setConsumerName(meta.consumerName());
+                entry.setCorrelationId(meta.correlationId());
+                entry.setOccurredAt(meta.occurredAt());
+                entry.setAggregateId(meta.aggregateId());
                 inboxRepository.saveAndFlush(entry);
                 if (action != null) {
                   action.run();
@@ -78,14 +89,37 @@ public class IdempotentInboxService {
               });
       return Boolean.TRUE.equals(processed);
     } catch (DataIntegrityViolationException ex) {
+      if (!isUniqueViolation(ex) || !inboxRepository.existsByEventId(meta.eventId())) {
+        throw ex;
+      }
       log.info(
           "inbox.duplicate_concurrent eventId={} consumer={} cid={}",
-          eventId,
-          consumerName,
-          correlationId);
+          meta.eventId(),
+          meta.consumerName(),
+          meta.correlationId());
       return false;
     } finally {
       RoutingContextHolder.clear();
     }
+  }
+
+  /**
+   * Solo SQLState 23505 (unique violation) en la cadena. El nombre de la constraint no se usa: lo
+   * genera el DDL que creó la tabla (PostgreSQL vs Hibernate) y no es un contrato estable. El
+   * llamador confirma el duplicado re-consultando {@code existsByEventId} tras la violación, que
+   * solo puede observarse cuando la transacción ganadora ya confirmó su fila.
+   */
+  private boolean isUniqueViolation(DataIntegrityViolationException error) {
+    for (Throwable cause = error.getCause(); cause != null; cause = cause.getCause()) {
+      if (cause instanceof ConstraintViolationException violation
+          && "23505".equals(violation.getSQLState())) {
+        return true;
+      }
+      if (cause instanceof java.sql.SQLException sqlException
+          && "23505".equals(sqlException.getSQLState())) {
+        return true;
+      }
+    }
+    return false;
   }
 }

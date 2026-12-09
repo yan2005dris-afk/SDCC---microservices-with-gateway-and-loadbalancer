@@ -8,9 +8,14 @@ import com.distribuidos.order.repository.InboxProcessedEventRepository;
 import com.distribuidos.order.repository.OrderSagaRepository;
 import com.distribuidos.order.repository.OutboxEventRepository;
 import com.distribuidos.order.saga.IdempotentInboxService;
+import com.distribuidos.order.saga.InboxEventMetadata;
 import com.distribuidos.order.saga.OutboxMessage;
 import com.distribuidos.order.saga.SagaPersistenceService;
 import com.distribuidos.order.saga.SagaStatus;
+import java.time.OffsetDateTime;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -117,5 +122,60 @@ class SagaOutboxInboxIT {
     assertThat(second).isFalse();
     assertThat(count.get()).isEqualTo(1);
     assertThat(inboxRepository.existsByEventId("evt-unique-1")).isTrue();
+  }
+
+  @Test
+  void inboxPersistsEventMetadata() {
+    OffsetDateTime occurredAt = OffsetDateTime.parse("2026-12-07T20:00:00Z");
+    var metadata =
+        new InboxEventMetadata(
+            "evt-meta",
+            "order.payment.authorized",
+            "order-service",
+            "cid-meta",
+            occurredAt,
+            "ORD-META");
+
+    assertThat(idempotentInboxService.processIdempotently(metadata, () -> {})).isTrue();
+
+    var entry = inboxRepository.findByEventId(metadata.eventId()).orElseThrow();
+    assertThat(entry.getOccurredAt()).isEqualTo(occurredAt);
+    assertThat(entry.getAggregateId()).isEqualTo("ORD-META");
+    assertThat(entry.getCorrelationId()).isEqualTo("cid-meta");
+  }
+
+  @Test
+  void concurrentDuplicateEventIdProcessesOnce() throws Exception {
+    var start = new CountDownLatch(1);
+    var ready = new CountDownLatch(2);
+    var count = new AtomicInteger();
+    var metadata =
+        new InboxEventMetadata(
+            "evt-concurrent",
+            "order.payment.authorized",
+            "order-service",
+            "cid-concurrent",
+            null,
+            null);
+    java.util.concurrent.Callable<Boolean> process =
+        () -> {
+          ready.countDown();
+          if (!start.await(5, TimeUnit.SECONDS)) {
+            throw new IllegalStateException("concurrent deliveries did not start");
+          }
+          return idempotentInboxService.processIdempotently(metadata, count::incrementAndGet);
+        };
+    try (var threads = Executors.newFixedThreadPool(2)) {
+      var first = threads.submit(process);
+      var second = threads.submit(process);
+      assertThat(ready.await(5, TimeUnit.SECONDS)).isTrue();
+      start.countDown();
+      assertThat(new Boolean[] {first.get(10, TimeUnit.SECONDS), second.get(10, TimeUnit.SECONDS)})
+          .containsExactlyInAnyOrder(true, false);
+    }
+    assertThat(count.get()).isEqualTo(1);
+    assertThat(inboxRepository.findAll())
+        .filteredOn(entry -> metadata.eventId().equals(entry.getEventId()))
+        .hasSize(1);
   }
 }

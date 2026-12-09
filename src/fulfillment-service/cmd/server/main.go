@@ -9,6 +9,7 @@ import (
 	"net"
 	"os"
 	"os/signal"
+	"strconv"
 	"syscall"
 	"time"
 
@@ -52,6 +53,13 @@ type runtimeDependencies struct {
 }
 
 func openDependencies(ctx context.Context, config platform.Config) (_ *runtimeDependencies, err error) {
+	maxRetries := 3
+	if value := os.Getenv("MESSAGING_MAX_RETRIES"); value != "" {
+		maxRetries, err = strconv.Atoi(value)
+		if err != nil || maxRetries < 0 {
+			return nil, errors.New("MESSAGING_MAX_RETRIES must be a nonnegative integer")
+		}
+	}
 	dependencies := &runtimeDependencies{}
 	defer func() {
 		if err != nil {
@@ -69,6 +77,9 @@ func openDependencies(ctx context.Context, config platform.Config) (_ *runtimeDe
 	if err = dependencies.database.PingContext(startupCtx); err != nil {
 		return nil, fmt.Errorf("connect postgres: %w", err)
 	}
+	if err = postgres.EnsurePostgresInboxColumns(startupCtx, dependencies.database); err != nil {
+		return nil, fmt.Errorf("ensure postgres inbox columns: %w", err)
+	}
 	dependencies.connection, err = amqp091.Dial(config.RabbitMQURL)
 	if err != nil {
 		return nil, fmt.Errorf("connect rabbitmq: %w", err)
@@ -77,7 +88,7 @@ func openDependencies(ctx context.Context, config platform.Config) (_ *runtimeDe
 	if err != nil {
 		return nil, fmt.Errorf("open rabbitmq publisher channel: %w", err)
 	}
-	publisher, err := rabbitmq.NewPublisher(dependencies.publisherChannel)
+	publisher, err := rabbitmq.NewPublisher(dependencies.publisherChannel, os.Getenv("MESSAGING_RETRY_EXCHANGE"))
 	if err != nil {
 		return nil, err
 	}
@@ -86,7 +97,7 @@ func openDependencies(ctx context.Context, config platform.Config) (_ *runtimeDe
 		return nil, fmt.Errorf("open rabbitmq consumer channel: %w", err)
 	}
 	dependencies.service = app.NewService(postgres.NewSQLRepository(dependencies.database), publisher)
-	dependencies.consumer, err = rabbitmq.NewConsumer(dependencies.consumerChannel, dependencies.service)
+	dependencies.consumer, err = rabbitmq.NewConsumer(dependencies.consumerChannel, dependencies.service, publisher, rabbitmq.RetryPolicy{MaxRetries: maxRetries})
 	if err != nil {
 		return nil, err
 	}
