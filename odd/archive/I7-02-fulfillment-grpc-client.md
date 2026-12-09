@@ -125,3 +125,11 @@ Depende de #25. Puede integrarse en paralelo con #24 y #27 cuando Go esté dispo
 - `application.yml` + `compose.yaml`: `SDCC_FULFILLMENT_*`.
 - Tests: 5 in-process (incluye deadline y metadata) + 2 de wiring.
 - E2E Docker: Go arriba → 201; Go detenido → 422 compensado sin éxito falso; Go restaurado → 201 tras reconexión. Evidencia: `odd/verification/I7-02-grpc-e2e-2026-12-08.md`.
+
+**L3 (2026-12-09) — Integración endurecida (PDD `order-fulfillment-grpc-client`):**
+
+- El adaptador runtime es `GrpcFulfillmentStepClient`; el fake `DefaultFulfillmentStepClient` solo existe bajo `src/test`. Ya no hay propiedad para habilitar un falso `READY` en producción.
+- Configuración vigente: `sdcc.fulfillment.grpc.host/port/deadline`, mapeada en Compose/Swarm a `SDCC_FULFILLMENT_GRPC_HOST/PORT/DEADLINE`.
+- Ante `UNAVAILABLE` o `DEADLINE_EXCEEDED`, el cliente reconcilia con `GetPreparationStatus`; solo un `READY` confirmado evita la compensación de la Saga. Los estados no READY y los errores mantienen el rechazo/compensación.
+- Compose incluye healthcheck con `grpc_health_probe` y `order-service` espera fulfillment healthy; Go publica `NOT_SERVING` antes de `GracefulStop`. El CI Go y la evidencia actual están en `pdd/progress/order-fulfillment-grpc-client.md`.
+- Esta entrada actualiza el comportamiento del L2 histórico; no modifica ni reinterpreta sus resultados del 2026-12-08.

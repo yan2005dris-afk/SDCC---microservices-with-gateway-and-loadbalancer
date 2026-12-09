@@ -1,0 +1,61 @@
+name: CI - Fulfillment Service
+
+on:
+  push:
+    branches: [ main, develop ]
+    paths:
+      - 'src/fulfillment-service/**'
+      - 'src/proto/**'
+      - 'docs/api-contracts/proto/**'
+      - 'scripts/check-fulfillment-proto-sync.sh'
+      - 'compose.yaml'
+      - 'deploy/docker-stack.yml'
+      - '.github/workflows/ci-fulfillment-service.yml'
+  pull_request:
+    branches: [ main, develop ]
+    paths:
+      - 'src/fulfillment-service/**'
+      - 'src/proto/**'
+      - 'docs/api-contracts/proto/**'
+      - 'scripts/check-fulfillment-proto-sync.sh'
+      - 'compose.yaml'
+      - 'deploy/docker-stack.yml'
+      - '.github/workflows/ci-fulfillment-service.yml'
+
+jobs:
+  build-and-test:
+    name: Vet, Build & Test (incl. Pact V4)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: src/fulfillment-service
+    env:
+      CGO_LDFLAGS: "-L${{ github.workspace }}/src/fulfillment-service/.pact/lib -Wl,-rpath,${{ github.workspace }}/src/fulfillment-service/.pact/lib"
+      LD_LIBRARY_PATH: "${{ github.workspace }}/src/fulfillment-service/.pact/lib"
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: src/fulfillment-service/go.mod
+          cache: true
+          cache-dependency-path: src/fulfillment-service/go.sum
+
+      - name: Verify canonical fulfillment proto synchronization
+        working-directory: .
+        run: bash scripts/check-fulfillment-proto-sync.sh
+
+      - name: Install Pact native library
+        run: go run github.com/pact-foundation/pact-go/v2@v2.9.1 install --libDir "$PWD/.pact/lib"
+
+      - name: Go Vet
+        run: go vet ./...
+
+      - name: Build service
+        run: go build ./...
+
+      - name: Unit and Pact V4 tests
+        run: go test ./...

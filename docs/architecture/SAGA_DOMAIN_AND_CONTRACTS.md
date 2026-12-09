@@ -180,12 +180,23 @@ sequenceDiagram
 
 ### 5.2 Contrato gRPC `order-service` (Java) → `fulfillment-service` (Go)
 
-- **Host en Compose:** `fulfillment-service:9090` (configurable vía `SDCC_FULFILLMENT_GRPC_TARGET`).
-- **Archivo `.proto` canónico:** [`src/proto/fulfillment.proto`](../../src/proto/fulfillment.proto)
+- **Host en Compose/Swarm:** `fulfillment-service:9090`, configurable con
+  `sdcc.fulfillment.grpc.host` y `sdcc.fulfillment.grpc.port` (variables
+  `SDCC_FULFILLMENT_GRPC_HOST` y `SDCC_FULFILLMENT_GRPC_PORT`); el deadline por llamada se
+  configura con `sdcc.fulfillment.grpc.deadline` (`SDCC_FULFILLMENT_GRPC_DEADLINE`, por defecto
+  `1500ms`).
+- **Archivo `.proto` canónico:** [`docs/api-contracts/proto/fulfillment.proto`](../api-contracts/proto/fulfillment.proto); los archivos de generación de Go y Java se verifican byte a byte contra él.
 - **Operaciones unary:**
   - `PrepareOrder(PrepareOrderRequest) returns (PrepareOrderResponse)`
   - `GetPreparationStatus(GetPreparationStatusRequest) returns (PrepareOrderResponse)`
 - **Metadatos gRPC:** `x-correlation-id` propagado en cada llamada.
+- `order-service` confirma la preparación únicamente con `PREPARATION_STATUS_READY`. Si
+  `PrepareOrder` devuelve `UNAVAILABLE` o `DEADLINE_EXCEEDED`, consulta
+  `GetPreparationStatus`; solo un `READY` confirmado evita la compensación de la Saga. Un estado
+  distinto, una fila no encontrada u otro error mantiene el pedido en la ruta de rechazo y
+  compensación.
+- El health check gRPC publica `SERVING` mientras se acepta tráfico y `NOT_SERVING` antes de
+  `GracefulStop` durante el apagado.
 
 ### 5.3 Contrato de Eventos RabbitMQ (Versionados)
 

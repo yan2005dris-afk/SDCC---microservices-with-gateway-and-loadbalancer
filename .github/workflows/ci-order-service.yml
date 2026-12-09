@@ -6,12 +6,18 @@ on:
     paths:
       - 'src/order-service/**'
       - 'src/pom.xml'
+      - 'src/proto/**'
+      - 'docs/api-contracts/proto/**'
+      - 'scripts/check-fulfillment-proto-sync.sh'
       - '.github/workflows/ci-order-service.yml'
   pull_request:
     branches: [ main, develop ]
     paths:
       - 'src/order-service/**'
       - 'src/pom.xml'
+      - 'src/proto/**'
+      - 'docs/api-contracts/proto/**'
+      - 'scripts/check-fulfillment-proto-sync.sh'
       - '.github/workflows/ci-order-service.yml'
 
 jobs:
@@ -29,6 +35,9 @@ jobs:
           distribution: 'temurin'
           java-version: '21'
           cache: 'maven'
+
+      - name: Verify canonical fulfillment proto synchronization
+        run: bash scripts/check-fulfillment-proto-sync.sh
 
       - name: Format Check (Spotless)
         run: mvn -f src/pom.xml spotless:check -pl order-service

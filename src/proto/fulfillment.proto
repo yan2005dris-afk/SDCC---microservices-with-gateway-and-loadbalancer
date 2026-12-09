@@ -50,3 +50,4 @@ message PrepareOrderResponse {
   string correlation_id = 5;
   string updated_at = 6;
 }
+// Kept byte-identical across the Go and Java generation sources and API documentation.

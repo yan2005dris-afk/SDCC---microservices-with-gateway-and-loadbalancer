@@ -91,11 +91,21 @@ func TestFulfillmentGRPCService(t *testing.T) {
 		t.Fatalf("missing status code = %v, want NotFound", status.Code(err))
 	}
 
-	health, err := grpc_health_v1.NewHealthClient(connection).Check(context.Background(), &grpc_health_v1.HealthCheckRequest{Service: fulfillmentgrpc.ServiceName})
+	healthClient := grpc_health_v1.NewHealthClient(connection)
+	health, err := healthClient.Check(context.Background(), &grpc_health_v1.HealthCheckRequest{Service: fulfillmentgrpc.ServiceName})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if health.GetStatus() != grpc_health_v1.HealthCheckResponse_SERVING {
 		t.Fatalf("health status = %s, want SERVING", health.GetStatus())
+	}
+
+	server.SetNotServing()
+	health, err = healthClient.Check(context.Background(), &grpc_health_v1.HealthCheckRequest{Service: fulfillmentgrpc.ServiceName})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if health.GetStatus() != grpc_health_v1.HealthCheckResponse_NOT_SERVING {
+		t.Fatalf("health status after SetNotServing() = %s, want NOT_SERVING", health.GetStatus())
 	}
 }

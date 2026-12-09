@@ -100,7 +100,95 @@ for queue in orders.payment.retry.queue orders.fulfillment.retry.queue orders.sa
 done
 pass "exchange y tres colas de reintentos disponibles"
 
-echo "7) Flujo exitoso de la Saga (P01-saga)"
+echo "7) Preparación gRPC real, compensación y recuperación"
+FULFILLMENT_CONTAINER=fulfillment-service
+fulfillment_health=$(docker inspect --format='{{.State.Health.Status}}' "$FULFILLMENT_CONTAINER")
+[ "$fulfillment_health" = healthy ] \
+  || fail "fulfillment-service no estaba healthy: $fulfillment_health"
+
+restart_fulfillment=0
+restart_fulfillment_on_exit() {
+  if [ "$restart_fulfillment" -eq 1 ]; then
+    docker start "$FULFILLMENT_CONTAINER" >/dev/null 2>&1 || true
+  fi
+}
+trap restart_fulfillment_on_exit EXIT
+
+create_order() { # email, correlation ID; exports ORDER_HTTP and ORDER_BODY
+  local email="$1" correlation_id="$2" payload result
+  payload=$(printf \
+    '{"customerName":"Fulfillment Smoke","customerEmail":"%s","productCode":"PROD-001","quantity":1}' \
+    "$email")
+  result=$(curl -sS -H 'Content-Type: application/json' \
+    -H "X-Correlation-Id: $correlation_id" \
+    -d "$payload" -w $'\n%{http_code}' "$GATEWAY_URL/api/orders" || true)
+  ORDER_HTTP=${result##*$'\n'}
+  ORDER_BODY=${result%$'\n'*}
+}
+
+successful_email="fulfillment-smoke-$(date +%s%N)-$$@example.invalid"
+create_order "$successful_email" "fulfillment-smoke-success-$$"
+[ "$ORDER_HTTP" = 201 ] \
+  || fail "orden gRPC exitosa respondió HTTP $ORDER_HTTP: $ORDER_BODY"
+order_status=$(jq -r '.status // empty' <<< "$ORDER_BODY")
+order_number=$(jq -r '.orderNumber // empty' <<< "$ORDER_BODY")
+[ "$order_status" = CONFIRMED ] \
+  || fail "orden gRPC respondió status=$order_status (se esperaba CONFIRMED)"
+[ -n "$order_number" ] || fail "la respuesta no contiene orderNumber: $ORDER_BODY"
+fulfillment_count=$(psql_in postgres-primary fulfillment_db \
+  "SELECT count(*) FROM fulfillments WHERE order_number = '$order_number' AND status = 'READY'")
+[ "$fulfillment_count" -eq 1 ] \
+  && pass "orden $order_number CONFIRMED y fulfillment READY persistido" \
+  || fail "fulfillment_db tiene $fulfillment_count filas READY para $order_number"
+
+docker stop "$FULFILLMENT_CONTAINER" >/dev/null
+restart_fulfillment=1
+failed_email="fulfillment-outage-$(date +%s%N)-$$@example.invalid"
+create_order "$failed_email" "fulfillment-smoke-outage-$$"
+[ "$ORDER_HTTP" != 201 ] \
+  || fail "el pedido se confirmó con fulfillment detenido: $ORDER_BODY"
+failed_order_number=$(psql_in postgres-primary orders_db \
+  "SELECT order_number FROM orders WHERE customer_email = '$failed_email'")
+[ -n "$failed_order_number" ] \
+  || fail "no se persistió el pedido rechazado para $failed_email (HTTP $ORDER_HTTP)"
+order_status=$(psql_in postgres-primary orders_db \
+  "SELECT status FROM orders WHERE order_number = '$failed_order_number'")
+saga_status=$(psql_in postgres-primary orders_db \
+  "SELECT status FROM order_sagas WHERE order_number = '$failed_order_number'")
+[ "$order_status" = CANCELLED ] && [ "$saga_status" = COMPENSATED ] \
+  && pass "fulfillment detenido: order=$order_status saga=$saga_status" \
+  || fail "fulfillment detenido dejó order=$order_status saga=$saga_status"
+missing_fulfillment=$(psql_in postgres-primary fulfillment_db \
+  "SELECT count(*) FROM fulfillments WHERE order_number = '$failed_order_number'")
+[ "$missing_fulfillment" -eq 0 ] \
+  || fail "se creó una fila fulfillment pese a la caída: $failed_order_number"
+
+docker start "$FULFILLMENT_CONTAINER" >/dev/null
+restart_fulfillment=0
+for attempt in $(seq 1 60); do
+  fulfillment_health=$(docker inspect --format='{{.State.Health.Status}}' "$FULFILLMENT_CONTAINER" 2>/dev/null || true)
+  [ "$fulfillment_health" = healthy ] && break
+  sleep 2
+done
+[ "$fulfillment_health" = healthy ] \
+  || fail "fulfillment-service no recuperó health SERVING: $fulfillment_health"
+pass "fulfillment-service volvió a healthy tras reiniciarse"
+
+recovered_email="fulfillment-recovered-$(date +%s%N)-$$@example.invalid"
+create_order "$recovered_email" "fulfillment-smoke-recovered-$$"
+[ "$ORDER_HTTP" = 201 ] \
+  || fail "orden tras recuperar fulfillment respondió HTTP $ORDER_HTTP: $ORDER_BODY"
+order_status=$(jq -r '.status // empty' <<< "$ORDER_BODY")
+order_number=$(jq -r '.orderNumber // empty' <<< "$ORDER_BODY")
+[ "$order_status" = CONFIRMED ] && [ -n "$order_number" ] \
+  || fail "orden tras recuperar fulfillment no quedó CONFIRMED: $ORDER_BODY"
+fulfillment_count=$(psql_in postgres-primary fulfillment_db \
+  "SELECT count(*) FROM fulfillments WHERE order_number = '$order_number' AND status = 'READY'")
+[ "$fulfillment_count" -eq 1 ] \
+  && pass "orden $order_number CONFIRMED después de recuperar fulfillment" \
+  || fail "fulfillment_db no tiene una fila READY para $order_number"
+
+echo "8) Flujo exitoso de la Saga (P01-saga)"
 sh "$(dirname "$0")/../e2e/p01-saga-happy-path.sh"
 
 echo "Smoke test superado."

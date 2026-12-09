@@ -10,11 +10,9 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
  * @param host host del servicio.
  * @param port puerto gRPC.
  * @param deadline deadline explícito por llamada.
- * @param enabled si {@code false} se usa el cliente simulado por defecto.
  */
-@ConfigurationProperties("sdcc.fulfillment")
+@ConfigurationProperties("sdcc.fulfillment.grpc")
 public record FulfillmentClientProperties(
     @DefaultValue("fulfillment-service") String host,
     @DefaultValue("9090") int port,
-    @DefaultValue("1500ms") Duration deadline,
-    @DefaultValue("true") boolean enabled) {}
+    @DefaultValue("1500ms") Duration deadline) {}
