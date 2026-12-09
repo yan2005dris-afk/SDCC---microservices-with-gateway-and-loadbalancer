@@ -3,6 +3,7 @@ package grpc
 import (
 	"context"
 	"errors"
+	"log"
 	"strings"
 
 	"github.com/google/uuid"
@@ -37,6 +38,8 @@ func NewServer(service *app.Service) *grpc.Server {
 }
 
 func (s *fulfillmentServer) PrepareOrder(ctx context.Context, request *fulfillmentv1.PrepareOrderRequest) (*fulfillmentv1.PrepareOrderResponse, error) {
+	cid := correlationID(ctx, request.GetCorrelationId())
+	log.Printf("event=grpc.prepare_order orderNumber=%s cid=%s", request.GetOrderNumber(), cid)
 	items := make([]domain.Item, 0, len(request.GetItems()))
 	for _, item := range request.GetItems() {
 		items = append(items, domain.Item{
@@ -47,7 +50,7 @@ func (s *fulfillmentServer) PrepareOrder(ctx context.Context, request *fulfillme
 	}
 	fulfillment, err := s.service.PrepareOrder(ctx, domain.PrepareInput{
 		OrderNumber:     request.GetOrderNumber(),
-		CorrelationID:   correlationID(ctx, request.GetCorrelationId()),
+		CorrelationID:   cid,
 		Items:           items,
 		SimulateOutcome: request.GetSimulateOutcome(),
 	})

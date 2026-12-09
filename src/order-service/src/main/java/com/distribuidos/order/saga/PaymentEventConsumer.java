@@ -77,10 +77,13 @@ public class PaymentEventConsumer {
 
       if (!isPaymentEvent(eventType)) {
         log.debug("event.ignored eventId={} eventType={} (no payment event)", eventId, eventType);
+      } else if (!"payment-service".equals(envelope.path("producer").asText())) {
+        // order-service también publica estos eventos desde su Outbox: no son del pago.
+        log.info(
+            "event.ignored eventId={} producer={} (not payment-service)",
+            eventId,
+            envelope.path("producer").asText());
       } else {
-        if (!"payment-service".equals(envelope.path("producer").asText())) {
-          throw new PermanentMessageException("unsupported payment event producer");
-        }
         String orderNumber = envelope.path("aggregateId").textValue();
         if (orderNumber != null && orderNumber.length() > 64) {
           throw new PermanentMessageException("invalid aggregateId");

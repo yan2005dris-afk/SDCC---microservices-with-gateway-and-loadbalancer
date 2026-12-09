@@ -1,0 +1,9 @@
+P01-saga  cid=p01-1796793977  gateway=http://localhost:8080
+  [OK]   Gateway disponible
+  [OK]   pedido creado orderNumber=ORD-3FD336778766 (HTTP 201)
+  [OK]   saga COMPLETED
+  [OK]   logs cid=p01-1796793977 en order-service (9 líneas)
+  [OK]   logs cid=p01-1796793977 en payment-service (1 líneas)
+  [OK]   logs cid=p01-1796793977 en fulfillment-service (1 líneas)
+  [OK]   orders.dlq sin crecimiento (3 → 3)
+PASS  orderNumber=ORD-3FD336778766  cid=p01-1796793977

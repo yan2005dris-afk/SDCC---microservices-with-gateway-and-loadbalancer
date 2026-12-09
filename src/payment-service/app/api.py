@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import uuid
 
 from fastapi import APIRouter, Request
@@ -10,6 +11,8 @@ from fastapi.responses import JSONResponse
 from .domain import AUTHORIZED, PaymentRecord, iso_z
 from .schemas import PaymentRequest
 from .service import PaymentService
+
+logger = logging.getLogger("payment-service.api")
 
 
 def _correlation_id(request: Request) -> str:
@@ -44,6 +47,12 @@ def build_router(service: PaymentService) -> APIRouter:
             customer_email=payment.customerEmail,
             currency=payment.currency,
             simulate_outcome=payment.simulateOutcome,
+        )
+        logger.info(
+            "event=payment.authorized orderNumber=%s status=%s cid=%s",
+            record.order_number,
+            record.status,
+            record.correlation_id,
         )
         status_code = 200 if record.status == AUTHORIZED else 402
         return JSONResponse(status_code=status_code, content=_payload(record))

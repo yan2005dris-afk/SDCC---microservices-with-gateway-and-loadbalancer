@@ -100,4 +100,7 @@ for queue in orders.payment.retry.queue orders.fulfillment.retry.queue orders.sa
 done
 pass "exchange y tres colas de reintentos disponibles"
 
+echo "7) Flujo exitoso de la Saga (P01-saga)"
+sh "$(dirname "$0")/../e2e/p01-saga-happy-path.sh"
+
 echo "Smoke test superado."
