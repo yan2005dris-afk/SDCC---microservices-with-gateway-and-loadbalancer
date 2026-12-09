@@ -1,0 +1,118 @@
+# Salidas reales · integración gRPC order-service → fulfillment-service
+# Fecha: 2026-12-09T03:00:28-05:00
+# Stack: docker compose (Gateway :8080, fulfillment gRPC :9090)
+
+## 0) Estado del stack
+
+$ docker compose ps --format '{{.Name}} {{.Status}}'
+api-gateway Up About a minute (healthy)
+eureka-server Up About a minute (healthy)
+fulfillment-service Up About a minute (healthy)
+inventory-service Up About a minute (healthy)
+order-service-1 Up About a minute (healthy)
+order-service-2 Up About a minute (healthy)
+payment-service Up About a minute (healthy)
+postgres-primary Up About a minute (healthy)
+postgres-replica1 Up About a minute (healthy)
+postgres-replica2 Up About a minute (healthy)
+rabbitmq Up About a minute (healthy)
+
+## 1) Orden real por el Gateway (Saga completa con fulfillment gRPC)
+
+$ curl -sS -X POST http://localhost:8080/api/orders -H 'Content-Type: application/json' -H 'X-Correlation-Id: yandris-demo' -d '{"customerName":"Yandris Demo","customerEmail":"yandris-demo-1796803228@example.invalid","productCode":"PROD-001","quantity":1}'
+{"id":1,"orderNumber":"ORD-FCF06879AAD8","customerName":"Yandris Demo","customerEmail":"yandris-demo-1796803228@example.invalid","totalAmount":1899.99,"status":"CONFIRMED","createdAt":"2026-12-09T08:00:29.557843Z","items":[{"id":1,"productCode":"PROD-001","productName":"Laptop Dell XPS 15","quantity":1,"unitPrice":1899.99,"subtotal":1899.99}]}
+HTTP 201
+→ order_number = ORD-FCF06879AAD8
+
+## 2) PrepareOrder por gRPC (grpcurl) y reintento idempotente
+
+$ grpcurl -d '{"order_number":"ORD-FCF06879AAD8","correlation_id":"yandris-demo","items":[{"product_code":"PROD-001","quantity":1}]}' localhost:9090 sdcc.fulfillment.v1.FulfillmentService/PrepareOrder
+{
+  "fulfillmentId": "be960cf8-9f57-4763-a546-8f3849f87562",
+  "orderNumber": "ORD-FCF06879AAD8",
+  "status": "PREPARATION_STATUS_READY",
+  "message": "Order prepared successfully",
+  "correlationId": "yandris-demo",
+  "updatedAt": "2026-12-09T08:00:30.449329Z"
+}
+
+$ grpcurl -d '{"order_number":"ORD-FCF06879AAD8","correlation_id":"yandris-demo","items":[{"product_code":"PROD-001","quantity":1}]}' localhost:9090 sdcc.fulfillment.v1.FulfillmentService/PrepareOrder   # mismo order_number
+{
+  "fulfillmentId": "be960cf8-9f57-4763-a546-8f3849f87562",
+  "orderNumber": "ORD-FCF06879AAD8",
+  "status": "PREPARATION_STATUS_READY",
+  "message": "Order prepared successfully",
+  "correlationId": "yandris-demo",
+  "updatedAt": "2026-12-09T08:00:30.449329Z"
+}
+→ mismo fulfillment_id: el reintento no crea una segunda preparación
+
+## 3) GetPreparationStatus
+
+$ grpcurl -d '{"order_number":"ORD-FCF06879AAD8","correlation_id":"yandris-demo"}' localhost:9090 sdcc.fulfillment.v1.FulfillmentService/GetPreparationStatus
+{
+  "fulfillmentId": "be960cf8-9f57-4763-a546-8f3849f87562",
+  "orderNumber": "ORD-FCF06879AAD8",
+  "status": "PREPARATION_STATUS_READY",
+  "message": "Order prepared successfully",
+  "correlationId": "yandris-demo",
+  "updatedAt": "2026-12-09T08:00:30.449329Z"
+}
+
+## 4) Persistencia en fulfillment_db (PostgreSQL)
+
+$ psql -d fulfillment_db -c "SELECT order_number, status FROM fulfillments WHERE order_number = 'ORD-FCF06879AAD8';"
+ORD-FCF06879AAD8|READY
+→ una sola fila READY para ORD-FCF06879AAD8
+
+## 5) Health check gRPC
+
+$ grpcurl -d '{"service":"sdcc.fulfillment.v1.FulfillmentService"}' localhost:9090 grpc.health.v1.Health/Check
+{
+  "status": "SERVING"
+}
+
+## 6) Caída de fulfillment-service: error de transporte, sin falso READY
+
+$ docker compose stop fulfillment-service
+ Container fulfillment-service Stopping 
+ Container fulfillment-service Stopped 
+
+$ grpcurl -max-time 3 -d '{"order_number":"ORD-FCF06879AAD8","correlation_id":"yandris-demo","items":[{"product_code":"PROD-001","quantity":1}]}' localhost:9090 sdcc.fulfillment.v1.FulfillmentService/PrepareOrder
+Failed to dial target host "localhost:9090": connection error: desc = "transport: error while dialing: dial tcp [::1]:9090: connect: connection refused"
+
+$ curl -sS -X POST http://localhost:8080/api/orders -H 'Content-Type: application/json' -H 'X-Correlation-Id: yandris-demo' -d '{"customerName":"Yandris Demo","customerEmail":"yandris-outage-1796803233@example.invalid","productCode":"PROD-001","quantity":1}'
+{"error":"Pedido compensado (COMPENSATED): Fulfillment failed: fulfillment result is not confirmed READY after DEADLINE_EXCEEDED"}
+HTTP 422
+→ pedido persistido: ORD-E796DFB2253C (HTTP 422, no confirmado)
+
+$ psql -d orders_db -c "SELECT o.status AS order, s.status AS saga FROM orders o JOIN order_sagas s USING (order_number) WHERE o.order_number = 'ORD-E796DFB2253C';"
+CANCELLED | COMPENSATED
+
+$ psql -d fulfillment_db -c "SELECT count(*) FROM fulfillments WHERE order_number = 'ORD-E796DFB2253C';"
+0
+→ compensación: sin fila de fulfillment
+
+## 7) Reinicio y recuperación
+
+$ docker compose start fulfillment-service
+ Container postgres-primary Waiting 
+ Container rabbitmq Waiting 
+ Container postgres-primary Healthy 
+ Container rabbitmq Healthy 
+ Container fulfillment-service Starting 
+ Container fulfillment-service Started 
+
+$ grpcurl -d '{"service":"sdcc.fulfillment.v1.FulfillmentService"}' localhost:9090 grpc.health.v1.Health/Check
+{
+  "status": "SERVING"
+}
+
+$ curl -sS -X POST http://localhost:8080/api/orders -H 'Content-Type: application/json' -H 'X-Correlation-Id: yandris-demo' -d '{"customerName":"Yandris Demo","customerEmail":"yandris-recovered-1796803244@example.invalid","productCode":"PROD-001","quantity":1}'
+{"id":3,"orderNumber":"ORD-5FEC10E7B418","customerName":"Yandris Demo","customerEmail":"yandris-recovered-1796803244@example.invalid","totalAmount":1899.99,"status":"CONFIRMED","createdAt":"2026-12-09T08:00:44.417545Z","items":[{"id":3,"productCode":"PROD-001","productName":"Laptop Dell XPS 15","quantity":1,"unitPrice":1899.99,"subtotal":1899.99}]}
+HTTP 201
+
+$ psql -d fulfillment_db -c "SELECT order_number, status FROM fulfillments WHERE order_number = 'ORD-5FEC10E7B418';"
+ORD-5FEC10E7B418|READY
+
+## Fin · servicio fulfillment-service: healthy

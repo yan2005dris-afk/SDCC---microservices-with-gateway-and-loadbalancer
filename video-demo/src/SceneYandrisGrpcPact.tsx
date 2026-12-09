@@ -21,35 +21,39 @@ const colors = {
   purple: "#c084fc",
 };
 
+// Líneas tomadas de docs/evidencias/yandris-grpc-real-outputs.log (captura real).
 const act2Lines: TerminalLine[] = [
-  { at: 0, text: `$ grpcurl -plaintext -d '{"order_number":"ORD-P09-001",`, color: colors.blue },
-  { at: 80, text: `  "items":[{"product_code":"SKU-001","quantity":2}]}'`, dim: true },
-  { at: 145, text: "  localhost:9090 sdcc.fulfillment.v1.FulfillmentService/PrepareOrder", dim: true },
-  { at: 245, text: "{ fulfillment_id: \"ful-550e8400…\", status: PREPARATION_STATUS_READY }", color: colors.green },
-  { at: 390, text: "$ grpcurl …/FulfillmentService/PrepareOrder  # mismo order_number", color: colors.blue },
-  { at: 510, text: "↳ idempotente: fulfillment_id sin cambios · 1 fila", color: colors.green },
-  { at: 665, text: "$ grpcurl …/FulfillmentService/GetPreparationStatus", color: colors.blue },
-  { at: 785, text: "{ order_number: \"ORD-P09-001\", status: PREPARATION_STATUS_READY }", color: colors.green },
-  { at: 930, text: "$ psql -d fulfillment_db -c 'SELECT order_number,status FROM fulfillments;'", color: colors.blue },
-  { at: 1060, text: "ORD-P09-001 | READY", color: colors.green },
-  { at: 1160, text: "$ go test -v ./...  # Pact Message V4", color: colors.blue },
-  { at: 1240, text: "--- PASS: TestPactConsumerPaymentAuthorized", color: colors.green },
-  { at: 1270, text: "--- PASS: TestPactConsumerFulfillmentRequested", color: colors.green },
-  { at: 1300, text: "--- PASS: TestPactConsumerOrderServiceFulfillmentResults", color: colors.green },
-  { at: 1330, text: "--- PASS: TestPactProviderFulfillmentMessages", color: colors.green },
+  { at: 0, text: "$ curl -X POST /api/orders · PROD-001 ×1", color: colors.blue },
+  { at: 90, text: "HTTP 201 · CONFIRMED · total 1899.99", color: colors.green },
+  { at: 170, text: "→ order_number = ORD-FCF06879AAD8", color: colors.green },
+  { at: 260, text: "$ grpcurl -d '{order_number: \"ORD-FCF06879AAD8\", …}'", color: colors.blue },
+  { at: 330, text: "  localhost:9090 · FulfillmentService/PrepareOrder", dim: true },
+  { at: 430, text: "{ fulfillmentId: \"be960cf8-9f57-4763-a546-8f3849f87562\",", color: colors.green },
+  { at: 470, text: "  status: PREPARATION_STATUS_READY }", color: colors.green },
+  { at: 560, text: "$ grpcurl …/PrepareOrder  # mismo order_number", color: colors.blue },
+  { at: 670, text: "↳ idempotente: mismo fulfillmentId · 1 fila", color: colors.green },
+  { at: 760, text: "$ grpcurl …/GetPreparationStatus", color: colors.blue },
+  { at: 860, text: "{ orderNumber: \"ORD-FCF06879AAD8\", status: …_READY }", color: colors.green },
+  { at: 950, text: "$ psql -d fulfillment_db -c 'SELECT order_number,status …'", color: colors.blue },
+  { at: 1060, text: "ORD-FCF06879AAD8 | READY", color: colors.green },
+  { at: 1140, text: "$ grpcurl …/grpc.health.v1.Health/Check", color: colors.blue },
+  { at: 1240, text: "{ status: SERVING }", color: colors.green },
 ];
 
 const act3Lines: TerminalLine[] = [
   { at: 0, text: "$ docker compose stop fulfillment-service", color: colors.blue },
-  { at: 125, text: "✔ Container fulfillment-service Stopped", color: colors.amber },
-  { at: 275, text: "$ grpcurl -max-time 1 -plaintext localhost:9090 …/PrepareOrder", color: colors.blue },
-  { at: 410, text: "ERROR: code = Unavailable · connection refused", color: colors.red },
-  { at: 560, text: "DeadlineExceeded si vence el plazo · nunca se informa READY", color: colors.red },
-  { at: 700, text: "↳ no false READY · caller can retry with the same order_number", color: colors.amber },
+  { at: 110, text: "✔ Container fulfillment-service Stopped", color: colors.amber },
+  { at: 220, text: "$ grpcurl -max-time 3 …/PrepareOrder", color: colors.blue },
+  { at: 340, text: "connection refused · Unavailable", color: colors.red },
+  { at: 460, text: "$ curl -X POST /api/orders  # fulfillment caído", color: colors.blue },
+  { at: 570, text: "HTTP 422 · Pedido compensado (COMPENSATED)", color: colors.red },
+  { at: 640, text: "↳ result is not confirmed READY after DEADLINE_EXCEEDED", color: colors.red, dim: true },
+  { at: 730, text: "$ psql -d orders_db -c 'SELECT o.status, s.status …'", color: colors.blue },
+  { at: 830, text: "CANCELLED | COMPENSATED · 0 filas fulfillment", color: colors.amber },
   { at: 860, text: "$ docker compose start fulfillment-service", color: colors.blue },
-  { at: 1010, text: "✔ Container fulfillment-service Started", color: colors.green },
-  { at: 1160, text: "$ grpcurl -plaintext localhost:9090 grpc.health.v1.Health/Check", color: colors.blue },
-  { at: 1310, text: "{ status: SERVING }  ✓ recovered", color: colors.green },
+  { at: 970, text: "✔ Container fulfillment-service Started", color: colors.green },
+  { at: 1080, text: "$ grpcurl …/grpc.health.v1.Health/Check", color: colors.blue },
+  { at: 1200, text: "{ status: SERVING } · nueva orden CONFIRMED", color: colors.green },
 ];
 
 const panelStyle: React.CSSProperties = {
@@ -91,7 +95,7 @@ const Terminal: React.FC<{ title: string; lines: TerminalLine[]; frame: number; 
       titleStyle={{ ...codeStyle, color: "#cbd5e1", fontSize: 13 }}
       rightContent={
         <span style={{ color: outage ? colors.red : colors.green, fontSize: 12, fontWeight: 800 }}>
-          REFERENCIA · NO EN VIVO
+          SALIDA REAL CAPTURADA · NO EN VIVO
         </span>
       }
       headerStyle={{
@@ -319,7 +323,7 @@ const IntroAct: React.FC<{ frame: number }> = ({ frame }) => {
             </div>
           </div>
           <div style={{ padding: "15px 16px", borderRadius: 12, border: "1px solid rgba(251, 191, 36, 0.28)", background: "rgba(251, 191, 36, 0.07)", color: "#cbd5e1", fontSize: 13, lineHeight: 1.5 }}>
-            <strong style={{ color: colors.amber }}>Cliente de la demo: grpcurl.</strong> Esta animación no representa una llamada en vivo de la Saga.
+            <strong style={{ color: colors.amber }}>Cliente de la demo: grpcurl.</strong> La Saga de order-service ya integra este cliente gRPC; esta animación reproduce salidas capturadas, no una ejecución en vivo.
           </div>
         </section>
         <section style={sectionStyle}>
@@ -394,8 +398,8 @@ const ActTwo: React.FC<{ frame: number }> = ({ frame }) => (
       <SectionTitle title="P09 · preparación idempotente" detail="frames 2700–4050" />
       <div style={{ display: "flex", flexDirection: "column", gap: 11 }}>
         {[
-          ["01", "PrepareOrder", "order_number = ORD-P09-001", colors.blue],
-          ["02", "Retry", "mismo fulfillment_id", colors.green],
+          ["01", "PrepareOrder", "order_number = ORD-FCF06879AAD8", colors.blue],
+          ["02", "Retry", "mismo fulfillmentId", colors.green],
           ["03", "GetPreparationStatus", "PREPARATION_STATUS_READY", colors.purple],
           ["04", "PostgreSQL", "fulfillment_db · READY", colors.amber],
         ].map(([number, title, detail, color]) => (
