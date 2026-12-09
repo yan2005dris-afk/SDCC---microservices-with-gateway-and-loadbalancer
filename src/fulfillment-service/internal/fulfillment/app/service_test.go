@@ -1,14 +1,38 @@
 package app_test
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"log"
+	"os"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/yan2005dris-afk/sdcc/fulfillment/internal/fulfillment/app"
 	"github.com/yan2005dris-afk/sdcc/fulfillment/internal/fulfillment/domain"
 )
+
+func TestOutboxDispatchLogsEventAndCorrelation(t *testing.T) {
+	service := app.NewService(newTestRepository(), &testPublisher{})
+	var buffer bytes.Buffer
+	log.SetOutput(&buffer)
+	defer log.SetOutput(os.Stderr)
+
+	_, err := service.PrepareOrder(context.Background(), domain.PrepareInput{
+		OrderNumber:   "ORD-LOG",
+		CorrelationID: "cid-log",
+		Items:         []domain.Item{{ProductCode: "SKU-1", Quantity: 1}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	output := buffer.String()
+	if !strings.Contains(output, "event=outbox.published") || !strings.Contains(output, "cid=cid-log") {
+		t.Fatalf("missing outbox log with correlation: %s", output)
+	}
+}
 
 type testRepository struct {
 	fulfillments map[string]domain.Fulfillment

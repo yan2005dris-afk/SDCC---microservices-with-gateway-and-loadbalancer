@@ -188,4 +188,7 @@ fulfillment_count=$(psql_in postgres-primary fulfillment_db \
   && pass "orden $order_number CONFIRMED después de recuperar fulfillment" \
   || fail "fulfillment_db no tiene una fila READY para $order_number"
 
+echo "8) Flujo exitoso de la Saga (P01-saga)"
+sh "$(dirname "$0")/../e2e/p01-saga-happy-path.sh"
+
 echo "Smoke test superado."

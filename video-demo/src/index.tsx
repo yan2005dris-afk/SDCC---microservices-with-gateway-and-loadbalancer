@@ -6,6 +6,7 @@ import { SceneGinoLoadBalancer } from "./SceneGinoLoadBalancer";
 import { SceneAllisonTransactions } from "./SceneAllisonTransactions";
 import { SceneAndyFailover } from "./SceneAndyFailover";
 import { VideoGinoFull } from "./VideoGinoFull";
+import { SceneYandrisGrpcPact } from "./SceneYandrisGrpcPact";
 
 export const FullVideoPresentation: React.FC = () => {
   return (
@@ -102,6 +103,15 @@ export const RemotionVideo: React.FC = () => {
         id="Outro"
         component={Outro}
         durationInFrames={240}
+        fps={30}
+        width={1920}
+        height={1080}
+      />
+
+      <Composition
+        id="YandrisGrpcPact"
+        component={SceneYandrisGrpcPact}
+        durationInFrames={5400}
         fps={30}
         width={1920}
         height={1080}
