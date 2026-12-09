@@ -8,6 +8,7 @@
     "build:gino-audio": "npx remotion render src/index.tsx GinoAudioCompleto out/gino_audio_completo_1m29s.mp4",
     "build:allison": "npx remotion render src/index.tsx AllisonTransactions out/allison_transactions.mp4",
     "build:andy": "npx remotion render src/index.tsx AndyFailover out/andy_failover.mp4",
+    "build:yandris-grpc": "npx remotion render src/index.tsx YandrisGrpcPact out/yandris_grpc_pact_p09_p10.mp4",
     "build:intro": "npx remotion render src/index.tsx Intro out/intro.mp4",
     "build:outro": "npx remotion render src/index.tsx Outro out/outro.mp4"
   },
