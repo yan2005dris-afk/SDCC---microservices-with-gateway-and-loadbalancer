@@ -1,6 +1,6 @@
 # Plan: Frontend React de la tienda (catálogo, checkout, pedidos y saga)
 
-Status: progress
+Status: review
 
 ## 1. Descripción y alcance
 
