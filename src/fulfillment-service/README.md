@@ -34,7 +34,7 @@ grpcurl -plaintext localhost:9090 sdcc.fulfillment.v1.FulfillmentService/GetPrep
 Compose y Swarm ejecutan este probe, incluido en la imagen distroless:
 
 ```bash
-/grpc_health_probe -addr=127.0.0.1:9090 -service=sdcc.fulfillment.v1.FulfillmentService
+/grpc-health-probe -addr=127.0.0.1:9090 -service=sdcc.fulfillment.v1.FulfillmentService
 ```
 
 Al recibir SIGTERM el health service cambia a `NOT_SERVING` antes de drenar las llamadas gRPC.
