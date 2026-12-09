@@ -1,0 +1,73 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "Arquitectura Orientada a Eventos — Java + Python + Go (REST · gRPC · RabbitMQ · Saga · Outbox)",
+    "output": "event-driven-architecture.html",
+    "quality_profile": "showcase"
+  },
+  "components": [
+    { "id": "client", "type": "external", "label": "HTTP / gRPC Client", "sublabel": "Bruno · curl · grpcui", "pos": [30, 260], "size": [140, 60] },
+    { "id": "gateway", "type": "cloud", "label": "Spring Cloud Gateway", "sublabel": "Reverse Proxy :8080", "pos": [210, 260], "size": [160, 60], "tag": "Punto de Entrada" },
+    { "id": "eureka", "type": "backend", "label": "Eureka Server", "sublabel": "Discovery :8761", "pos": [210, 80], "size": [160, 60], "tag": "Java Service Registry" },
+    { "id": "order-svc", "type": "backend", "label": "Order Service (Java)", "sublabel": "Spring Boot :8081/:8083", "pos": [440, 180], "size": [180, 72], "tag": "Saga + Outbox + Inbox" },
+    { "id": "inventory-svc", "type": "backend", "label": "Inventory Service (Java)", "sublabel": "Spring Boot :8082", "pos": [440, 340], "size": [180, 64], "tag": "Stock + Compensación" },
+    { "id": "payment-svc", "type": "backend", "label": "Payment Service (Python)", "sublabel": "FastAPI/Flask :8084", "pos": [700, 80], "size": [180, 64], "tag": "REST + AMQP Consumer" },
+    { "id": "fulfillment-svc", "type": "backend", "label": "Fulfillment Service (Go)", "sublabel": "gRPC :9090 · Hexagonal", "pos": [700, 220], "size": [180, 68], "tag": "Protobuf + Outbox + Pact V4" },
+    { "id": "rabbitmq", "type": "queue", "label": "RabbitMQ Broker", "sublabel": "sdcc.orders.events · DLQ :5672", "pos": [700, 370], "size": [190, 68], "tag": "Topic · Durable · Confirms" },
+    { "id": "pg-primary", "type": "database", "label": "PostgreSQL Primary", "sublabel": "orders_db · inventory_db · payments_db · fulfillment_db", "pos": [970, 180], "size": [200, 72], "tag": "Database-per-Service :5432" },
+    { "id": "pg-replicas", "type": "database", "label": "PostgreSQL Replicas (x2)", "sublabel": "Hot Standby WAL :5433/:5434", "pos": [970, 340], "size": [200, 64], "tag": "Read Scaling (orders_db)" }
+  ],
+  "boundaries": [
+    { "kind": "region", "label": "Docker Compose Network (sdcc-network · DNS interno)", "wraps": ["gateway", "eureka", "order-svc", "inventory-svc", "payment-svc", "fulfillment-svc", "rabbitmq", "pg-primary", "pg-replicas"] },
+    { "kind": "security-group", "label": "Java Ecosystem (Eureka Discovery)", "wraps": ["gateway", "eureka", "order-svc", "inventory-svc"] },
+    { "kind": "security-group", "label": "Políglota (Compose DNS · Sin IP fija)", "wraps": ["payment-svc", "fulfillment-svc"] },
+    { "kind": "security-group", "label": "Persistencia Aislada por Dominio (WAL Cluster)", "wraps": ["pg-primary", "pg-replicas"] }
+  ],
+  "connections": [
+    { "id": "c-gw", "from": "client", "to": "gateway", "label": "REST HTTP :8080 (X-Correlation-Id)", "variant": "emphasis" },
+    { "id": "gw-euk", "from": "gateway", "to": "eureka", "label": "Discovery", "variant": "dashed" },
+    { "id": "gw-ord", "from": "gateway", "to": "order-svc", "label": "lb://order-service" },
+    { "id": "gw-inv", "from": "gateway", "to": "inventory-svc", "label": "lb://inventory-service" },
+    { "id": "ord-inv", "from": "order-svc", "to": "inventory-svc", "label": "REST reserve / release (Compensación)" },
+    { "id": "ord-pay", "from": "order-svc", "to": "payment-svc", "label": "REST POST /api/payments" },
+    { "id": "ord-ful", "from": "order-svc", "to": "fulfillment-svc", "label": "gRPC PrepareOrder / GetStatus (.proto)", "variant": "emphasis" },
+    { "id": "ord-mq", "from": "order-svc", "to": "rabbitmq", "label": "Outbox Dispatcher (Publisher Confirms)" },
+    { "id": "pay-mq", "from": "payment-svc", "to": "rabbitmq", "label": "AMQP Pub/Sub (orders.payment.queue)", "variant": "dashed" },
+    { "id": "ful-mq", "from": "fulfillment-svc", "to": "rabbitmq", "label": "AMQP Pub/Sub (orders.fulfillment.queue)", "variant": "dashed" },
+    { "id": "ord-pg", "from": "order-svc", "to": "pg-primary", "label": "orders_db (orders, sagas, outbox, inbox)" },
+    { "id": "inv-pg", "from": "inventory-svc", "to": "pg-primary", "label": "inventory_db" },
+    { "id": "pay-pg", "from": "payment-svc", "to": "pg-primary", "label": "payments_db" },
+    { "id": "ful-pg", "from": "fulfillment-svc", "to": "pg-primary", "label": "fulfillment_db (fulfillments, inbox, outbox)" },
+    { "id": "pg-wal", "from": "pg-primary", "to": "pg-replicas", "label": "WAL Streaming Replication", "variant": "emphasis" }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "Comunicación Multi-Protocolo",
+      "items": [
+        "REST (HTTP/JSON): Gateway, Inventory y Payment (Java → Python)",
+        "gRPC (HTTP/2 + Protobuf): Order (Java) → Fulfillment (Go) con deadlines y Reflection",
+        "RabbitMQ (AMQP): Exchange topic durable sdcc.orders.events + DLQ orders.dlq"
+      ]
+    },
+    {
+      "dot": "emerald",
+      "title": "Saga, Outbox e Idempotencia",
+      "items": [
+        "Saga orquestada en order-service con compensación real (release de inventario)",
+        "Transactional Outbox con publisher confirms y recuperación automática tras caída de broker",
+        "Inbox idempotente (UNIQUE event_id) y contratos Pact V4 en tests/pacts/"
+      ]
+    },
+    {
+      "dot": "amber",
+      "title": "Propiedad de Datos (Database-per-Service)",
+      "items": [
+        "orders_db (Java), inventory_db (Java), payments_db (Python), fulfillment_db (Go)",
+        "Ningún servicio accede a tablas privadas de otro servicio",
+        "Trazabilidad end-to-end mediante X-Correlation-Id / x-correlation-id"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,316 @@
+<!DOCTYPE html>
+<html lang="es" data-theme="dark">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Stack Diagram — fulfillment-service (Go) · gRPC · Hexagonal · Pact V4</title>
+<style>
+  :root {
+    --bg: #0b1020;
+    --panel: #121a2f;
+    --card: #17223d;
+    --border: #263659;
+    --text: #e6eefc;
+    --muted: #9ab0d4;
+    --cyan: #38bdf8;
+    --emerald: #34d399;
+    --amber: #fbbf24;
+    --violet: #a78bfa;
+    --rose: #fb7185;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: Inter, system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+    background: radial-gradient(circle at top, #131f3a 0%, var(--bg) 65%);
+    color: var(--text);
+    padding: 28px 20px 48px;
+    line-height: 1.45;
+  }
+  .wrap { max-width: 1180px; margin: 0 auto; }
+  header { margin-bottom: 24px; }
+  header h1 { font-size: 1.65rem; font-weight: 700; letter-spacing: -0.02em; }
+  header p { color: var(--muted); margin-top: 6px; font-size: 0.95rem; }
+  .badges { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+  .badge {
+    font-size: 0.78rem; padding: 4px 10px; border-radius: 999px;
+    background: rgba(56,189,248,0.12); border: 1px solid rgba(56,189,248,0.35); color: var(--cyan);
+  }
+  .badge.em { background: rgba(52,211,153,0.12); border-color: rgba(52,211,153,0.35); color: var(--emerald); }
+  .badge.am { background: rgba(251,191,36,0.12); border-color: rgba(251,191,36,0.35); color: var(--amber); }
+  .badge.vi { background: rgba(167,139,250,0.12); border-color: rgba(167,139,250,0.35); color: var(--violet); }
+  .badge.ro { background: rgba(251,113,133,0.12); border-color: rgba(251,113,133,0.35); color: var(--rose); }
+  .stack { display: flex; flex-direction: column; gap: 16px; }
+  .layer {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 16px 18px;
+  }
+  .layer-head {
+    display: flex; justify-content: space-between; align-items: center;
+    margin-bottom: 12px; padding-bottom: 8px; border-bottom: 1px solid var(--border);
+  }
+  .layer-title { font-size: 0.85rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em; color: var(--cyan); }
+  .layer-sub { font-size: 0.8rem; color: var(--muted); }
+  .grid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); }
+  .box {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-left: 4px solid var(--cyan);
+    border-radius: 10px;
+    padding: 12px 14px;
+  }
+  .box.java { border-left-color: var(--amber); }
+  .box.python { border-left-color: var(--emerald); }
+  .box.go { border-left-color: var(--cyan); }
+  .box.mq { border-left-color: var(--rose); }
+  .box.db { border-left-color: var(--violet); }
+  .box.warn { border-left-color: var(--amber); background: rgba(251,191,36,0.06); }
+  .box h3 { font-size: 0.98rem; margin-bottom: 4px; }
+  .box .meta { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.78rem; color: var(--cyan); margin-bottom: 6px; }
+  .box ul, .box ol { padding-left: 16px; font-size: 0.83rem; color: var(--muted); }
+  .box li { margin: 3px 0; }
+  .box code { color: var(--text); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.78rem; }
+  .arrow { text-align: center; color: var(--muted); font-size: 0.82rem; letter-spacing: 0.03em; }
+  .footer { margin-top: 20px; font-size: 0.82rem; color: var(--muted); text-align: center; }
+
+  /* Diagrama SVG */
+  .diagram { width: 100%; height: auto; display: block; }
+  .diagram text { font-family: Inter, system-ui, sans-serif; fill: var(--text); }
+  .diagram .node { fill: var(--card); stroke: var(--border); stroke-width: 1.4; }
+  .diagram .node.go { stroke: var(--cyan); }
+  .diagram .node.java { stroke: var(--amber); }
+  .diagram .node.db { stroke: var(--violet); }
+  .diagram .node.mq { stroke: var(--rose); }
+  .diagram .node.ghost { fill: rgba(23,34,61,0.5); stroke-dasharray: 5 4; }
+  .diagram .title { font-size: 13px; font-weight: 600; }
+  .diagram .sub { font-size: 10.5px; fill: var(--muted); }
+  .diagram .edge { stroke: var(--muted); stroke-width: 1.6; fill: none; }
+  .diagram .edge.em { stroke: var(--cyan); }
+  .diagram .edge.dashed { stroke-dasharray: 6 4; }
+  .diagram .edge.mq { stroke: var(--rose); }
+  .diagram .edge-label { font-size: 10px; fill: var(--muted); }
+  .diagram .edge-label.em { fill: var(--cyan); }
+  .diagram .edge-label.mq { fill: var(--rose); }
+  .diagram .boundary { fill: rgba(56,189,248,0.035); stroke: var(--border); stroke-width: 1.2; stroke-dasharray: 7 5; }
+  .diagram .boundary-label { font-size: 11px; font-weight: 600; fill: var(--cyan); letter-spacing: 0.05em; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Stack Diagram — fulfillment-service (Go)</h1>
+    <p>gRPC sobre HTTP/2 con Protobuf, arquitectura hexagonal, persistencia transaccional en <code>fulfillment_db</code>, Outbox con publisher confirms y pruebas de contrato Pact V4.</p>
+    <div class="badges">
+      <span class="badge">Go · gRPC · Hexagonal</span>
+      <span class="badge em">Protobuf · HTTP/2 · Deadlines</span>
+      <span class="badge am">PostgreSQL · Database-per-Service</span>
+      <span class="badge ro">RabbitMQ · Outbox · Publisher Confirms</span>
+      <span class="badge vi">Pact V4 · P09 / P10</span>
+    </div>
+  </header>
+
+  <div class="stack">
+
+    <!-- ==================== APARTADO: DIAGRAMA ==================== -->
+    <section class="layer">
+      <div class="layer-head">
+        <span class="layer-title">Diagrama</span>
+        <span class="layer-sub">Flujo síncrono gRPC y retorno asíncrono por eventos</span>
+      </div>
+
+      <svg class="diagram" viewBox="0 0 1150 500" role="img" aria-label="Diagrama de flujo entre order-service, fulfillment-service, fulfillment_db y RabbitMQ">
+        <defs>
+          <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <path d="M 0 0 L 10 5 L 0 10 z" fill="#9ab0d4"/>
+          </marker>
+          <marker id="arrow-cyan" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <path d="M 0 0 L 10 5 L 0 10 z" fill="#38bdf8"/>
+          </marker>
+          <marker id="arrow-rose" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <path d="M 0 0 L 10 5 L 0 10 z" fill="#fb7185"/>
+          </marker>
+        </defs>
+
+        <!-- Boundary hexagonal -->
+        <rect class="boundary" x="245" y="125" width="700" height="245" rx="14"/>
+        <text class="boundary-label" x="262" y="150">fulfillment-service (Go) · Hexagonal</text>
+
+        <!-- Nodos -->
+        <g>
+          <rect class="node java" x="30" y="220" width="175" height="64" rx="10"/>
+          <text class="title" x="117" y="246" text-anchor="middle">order-service (Java)</text>
+          <text class="sub" x="117" y="263" text-anchor="middle">Saga · cliente gRPC</text>
+        </g>
+        <g>
+          <rect class="node ghost" x="30" y="60" width="175" height="52" rx="10"/>
+          <text class="title" x="117" y="82" text-anchor="middle">grpcurl · grpcui</text>
+          <text class="sub" x="117" y="99" text-anchor="middle">Reflection · Health/Check</text>
+        </g>
+        <g>
+          <rect class="node go" x="270" y="220" width="185" height="64" rx="10"/>
+          <text class="title" x="362" y="246" text-anchor="middle">gRPC Adapter</text>
+          <text class="sub" x="362" y="263" text-anchor="middle">entrada · :9090 · proto → dominio</text>
+        </g>
+        <g>
+          <rect class="node go" x="505" y="170" width="170" height="56" rx="10"/>
+          <text class="title" x="590" y="193" text-anchor="middle">app.Service</text>
+          <text class="sub" x="590" y="210" text-anchor="middle">idempotencia por orderNumber</text>
+        </g>
+        <g>
+          <rect class="node go" x="505" y="285" width="170" height="52" rx="10"/>
+          <text class="title" x="590" y="307" text-anchor="middle">Domain</text>
+          <text class="sub" x="590" y="323" text-anchor="middle">reglas · errores</text>
+        </g>
+        <g>
+          <rect class="node db" x="735" y="170" width="180" height="56" rx="10"/>
+          <text class="title" x="825" y="193" text-anchor="middle">PostgreSQL Adapter</text>
+          <text class="sub" x="825" y="210" text-anchor="middle">repositorio SQL (pgx)</text>
+        </g>
+        <g>
+          <rect class="node mq" x="735" y="285" width="180" height="56" rx="10"/>
+          <text class="title" x="825" y="307" text-anchor="middle">RabbitMQ Adapter</text>
+          <text class="sub" x="825" y="324" text-anchor="middle">publisher · outbox dispatcher</text>
+        </g>
+        <g>
+          <rect class="node db" x="975" y="170" width="155" height="56" rx="10"/>
+          <text class="title" x="1052" y="193" text-anchor="middle">fulfillment_db</text>
+          <text class="sub" x="1052" y="210" text-anchor="middle">fulfillments · in/outbox</text>
+        </g>
+        <g>
+          <rect class="node mq" x="975" y="285" width="155" height="56" rx="10"/>
+          <text class="title" x="1052" y="307" text-anchor="middle">RabbitMQ</text>
+          <text class="sub" x="1052" y="324" text-anchor="middle">sdcc.orders.events</text>
+        </g>
+        <g>
+          <rect class="node ghost python" x="30" y="390" width="175" height="52" rx="10"/>
+          <text class="title" x="117" y="412" text-anchor="middle">Pact V4 Tests</text>
+          <text class="sub" x="117" y="429" text-anchor="middle">completed.v1 / failed.v1</text>
+        </g>
+
+        <!-- Flechas síncronas -->
+        <path class="edge em" d="M 205 252 L 270 252" marker-end="url(#arrow-cyan)"/>
+        <text class="edge-label em" x="212" y="243">gRPC</text>
+
+        <path class="edge dashed" d="M 117 112 C 117 170, 240 180, 300 220" marker-end="url(#arrow)"/>
+        <text class="edge-label" x="140" y="165">metadata · health</text>
+
+        <path class="edge" d="M 455 240 C 480 228, 485 210, 505 200" marker-end="url(#arrow)"/>
+        <text class="edge-label" x="458" y="230">proto → dominio</text>
+
+        <path class="edge" d="M 590 226 L 590 285" marker-end="url(#arrow)"/>
+        <text class="edge-label" x="598" y="260">reglas</text>
+
+        <path class="edge" d="M 675 198 L 735 198" marker-end="url(#arrow)"/>
+        <text class="edge-label" x="677" y="189">tx</text>
+
+        <path class="edge" d="M 915 198 L 975 198" marker-end="url(#arrow)"/>
+        <text class="edge-label" x="918" y="189">SQL</text>
+
+        <path class="edge mq" d="M 675 228 C 700 250, 715 272, 735 296" marker-end="url(#arrow-rose)"/>
+        <text class="edge-label mq" x="678" y="270">outbox</text>
+
+        <path class="edge mq" d="M 915 313 L 975 313" marker-end="url(#arrow-rose)"/>
+        <text class="edge-label mq" x="918" y="304">confirm</text>
+
+        <!-- Retorno asíncrono -->
+        <path class="edge dashed mq" d="M 1052 341 L 1052 455 L 117 455 L 117 284" marker-end="url(#arrow-rose)"/>
+        <text class="edge-label mq" x="520" y="470" text-anchor="middle">order.fulfillment.completed.v1 / failed.v1 (evento asíncrono hacia la Saga)</text>
+
+        <!-- Pact -->
+        <path class="edge dashed" d="M 205 416 C 420 416, 560 390, 740 336" marker-end="url(#arrow)"/>
+        <text class="edge-label" x="400" y="404">verifica contrato de mensajes</text>
+      </svg>
+    </section>
+
+    <!-- ==================== APARTADO: EXPLICACIÓN ==================== -->
+    <section class="layer">
+      <div class="layer-head">
+        <span class="layer-title">Explicación por capas</span>
+        <span class="layer-sub">Detalle de cada componente del diagrama</span>
+      </div>
+      <div class="grid">
+        <div class="box go">
+          <h3>Capa 1 · Contrato y clientes</h3>
+          <div class="meta">fulfillment.proto · :9090 · Reflection + Health</div>
+          <ul>
+            <li><code>service FulfillmentService</code>: <code>PrepareOrder</code> y <code>GetPreparationStatus</code> (unarios)</li>
+            <li>Mensajes con números de campo estables; <code>enum</code> con 0 = <code>UNSPECIFIED</code></li>
+            <li><code>go_package</code> y <code>java_package</code> generan stubs nativos en cada lenguaje</li>
+            <li>grpcurl/grpcui se conectan usando Reflection; <code>Health/Check</code> confirma <code>SERVING</code></li>
+          </ul>
+        </div>
+        <div class="box go">
+          <h3>Capa 2 · fulfillment-service (Go)</h3>
+          <div class="meta">adapters/{grpc,postgres,rabbitmq} · app · domain</div>
+          <ul>
+            <li><strong>Adaptador gRPC (entrada):</strong> registra servicio, health y reflection; traduce proto ↔ dominio y errores ↔ códigos; prioriza <code>x-correlation-id</code>.</li>
+            <li><strong>app + domain:</strong> idempotencia por <code>orderNumber</code>; reglas sin conocer gRPC ni SQL.</li>
+            <li><strong>Adaptador PostgreSQL:</strong> una transacción local para <code>fulfillments</code> + <code>fulfillment_outbox_events</code>; inbox con <code>UNIQUE event_id</code>.</li>
+            <li><strong>Adaptador RabbitMQ:</strong> publisher con <code>Confirm(true)</code>, mensajes <code>PERSISTENT</code>, consumer de <code>orders.fulfillment.queue</code> y dispatcher del Outbox cada segundo.</li>
+          </ul>
+        </div>
+        <div class="box db">
+          <h3>Capa 3 · fulfillment_db</h3>
+          <div class="meta">PostgreSQL Primary :5432 · Database-per-Service</div>
+          <ul>
+            <li><code>fulfillments</code>: <code>fulfillment_id</code>, <code>order_number</code> (clave idempotente), <code>status</code>, <code>correlation_id</code>, <code>updated_at</code>.</li>
+            <li><code>fulfillment_inbox_events</code>: deduplicación por <code>event_id</code>.</li>
+            <li><code>fulfillment_outbox_events</code>: <code>PENDING → PUBLISHED</code> solo tras el ACK del broker.</li>
+          </ul>
+        </div>
+        <div class="box mq">
+          <h3>Capa 4 · Mensajería y consumidores</h3>
+          <div class="meta">RabbitMQ :5672 / UI :15672</div>
+          <ul>
+            <li>Exchange topic durable <code>sdcc.orders.events</code>; publica <code>order.fulfillment.completed.v1</code> / <code>failed.v1</code>.</li>
+            <li><code>orders.fulfillment.queue</code> durable + DLQ (<code>sdcc.orders.dlx → orders.dlq</code>).</li>
+            <li><code>order-service</code> consume el resultado y avanza o compensa la Saga.</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== APARTADO: SECUENCIA ==================== -->
+    <section class="layer">
+      <div class="layer-head">
+        <span class="layer-title">Secuencia de una llamada PrepareOrder</span>
+        <span class="layer-sub">P09 idempotente · P10 caída/recuperación</span>
+      </div>
+      <div class="grid">
+        <div class="box go">
+          <h3>Camino feliz (P09)</h3>
+          <ol>
+            <li>El cliente gRPC envía <code>PrepareOrder</code> con orden, correlationId e items.</li>
+            <li>El adaptador deserializa, valida y llama a <code>app.Service</code>.</li>
+            <li>El dominio prepara la orden y el repositorio guarda fulfillment + evento en una transacción.</li>
+            <li>El dispatcher publica el evento con publisher confirm y lo marca PUBLISHED.</li>
+            <li>La respuesta vuelve con <code>READY</code> y el <code>fulfillmentId</code>; el reintento devuelve lo mismo.</li>
+          </ol>
+        </div>
+        <div class="box warn">
+          <h3>Caída (P10)</h3>
+          <ol>
+            <li><code>docker compose stop fulfillment-service</code></li>
+            <li>La llamada falla con <code>Unavailable</code> (conexión rechazada) o <code>DeadlineExceeded</code> si se cuelga.</li>
+            <li>Nunca devuelve un <code>READY</code> falso.</li>
+            <li><code>docker compose start fulfillment-service</code> → <code>Health/Check</code> responde <code>SERVING</code>.</li>
+            <li><code>GetPreparationStatus</code> reconcilia si la respuesta se perdió.</li>
+          </ol>
+        </div>
+        <div class="box warn">
+          <h3>Estado real de la integración</h3>
+          <ul>
+            <li>El servidor Go y el contrato ya existen y se prueban con grpcurl.</li>
+            <li>En <code>order-service</code>, <code>DefaultFulfillmentStepClient</code> todavía es un stub (sin dependencias gRPC en el pom).</li>
+            <li>La conexión Java → Go es el paso pendiente; los eventos ya están cubiertos con Pact V4.</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <p class="footer">SDCC · fulfillment-service (Go) · gRPC + Hexagonal + Pact V4 · evidencia en pdd/review/video-demo-yandris-grpc-pact.md</p>
+</div>
+</body>
+</html>

@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+<html lang="es" data-theme="dark">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Stack Diagram — Arquitectura Orientada a Eventos (Java + Python + Go)</title>
+<style>
+  :root {
+    --bg: #0b1020;
+    --panel: #121a2f;
+    --card: #17223d;
+    --border: #263659;
+    --text: #e6eefc;
+    --muted: #9ab0d4;
+    --cyan: #38bdf8;
+    --emerald: #34d399;
+    --amber: #fbbf24;
+    --violet: #a78bfa;
+    --rose: #fb7185;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: Inter, system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+    background: radial-gradient(circle at top, #131f3a 0%, var(--bg) 65%);
+    color: var(--text);
+    padding: 28px 20px 48px;
+    line-height: 1.45;
+  }
+  .wrap { max-width: 1180px; margin: 0 auto; }
+  header { margin-bottom: 24px; }
+  header h1 { font-size: 1.65rem; font-weight: 700; letter-spacing: -0.02em; }
+  header p { color: var(--muted); margin-top: 6px; font-size: 0.95rem; }
+  .badges { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+  .badge {
+    font-size: 0.78rem; padding: 4px 10px; border-radius: 999px;
+    background: rgba(56,189,248,0.12); border: 1px solid rgba(56,189,248,0.35); color: var(--cyan);
+  }
+  .badge.em { background: rgba(52,211,153,0.12); border-color: rgba(52,211,153,0.35); color: var(--emerald); }
+  .badge.am { background: rgba(251,191,36,0.12); border-color: rgba(251,191,36,0.35); color: var(--amber); }
+  .badge.vi { background: rgba(167,139,250,0.12); border-color: rgba(167,139,250,0.35); color: var(--violet); }
+  .stack { display: flex; flex-direction: column; gap: 16px; }
+  .layer {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 16px 18px;
+  }
+  .layer-head {
+    display: flex; justify-content: space-between; align-items: center;
+    margin-bottom: 12px; padding-bottom: 8px; border-bottom: 1px solid var(--border);
+  }
+  .layer-title { font-size: 0.85rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em; color: var(--cyan); }
+  .layer-sub { font-size: 0.8rem; color: var(--muted); }
+  .grid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); }
+  .box {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-left: 4px solid var(--cyan);
+    border-radius: 10px;
+    padding: 12px 14px;
+  }
+  .box.java { border-left-color: var(--amber); }
+  .box.python { border-left-color: var(--emerald); }
+  .box.go { border-left-color: var(--cyan); }
+  .box.mq { border-left-color: var(--rose); }
+  .box.db { border-left-color: var(--violet); }
+  .box h3 { font-size: 0.98rem; margin-bottom: 4px; }
+  .box .meta { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.78rem; color: var(--cyan); margin-bottom: 6px; }
+  .box ul { padding-left: 16px; font-size: 0.83rem; color: var(--muted); }
+  .box li { margin: 3px 0; }
+  .arrow { text-align: center; color: var(--muted); font-size: 0.82rem; letter-spacing: 0.03em; }
+  .footer { margin-top: 20px; font-size: 0.82rem; color: var(--muted); text-align: center; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Stack Diagram — Arquitectura Distribuida Orientada a Eventos (SDCC)</h1>
+    <p>Evolución políglota con REST, gRPC (Protobuf), RabbitMQ (Topic + DLQ), Saga Orquestada, Transactional Outbox, Inbox Idempotente y Pact V4.</p>
+    <div class="badges">
+      <span class="badge">Java 21 · Spring Boot</span>
+      <span class="badge em">Python · FastAPI/Flask</span>
+      <span class="badge">Go · gRPC Hexagonal</span>
+      <span class="badge am">RabbitMQ · Publisher Confirms · DLQ</span>
+      <span class="badge vi">PostgreSQL · Database-per-Service</span>
+      <span class="badge em">Pact V4 Contract Tests</span>
+    </div>
+  </header>
+
+  <div class="stack">
+    <section class="layer">
+      <div class="layer-head">
+        <span class="layer-title">Capa 1 · Entrada, Descubrimiento y Balanceo</span>
+        <span class="layer-sub">HTTP :8080 · Eureka :8761 · DNS interno Docker Compose</span>
+      </div>
+      <div class="grid">
+        <div class="box">
+          <h3>Clientes (Bruno / curl / grpcui)</h3>
+          <div class="meta">X-Correlation-Id · Idempotency-Key</div>
+          <ul>
+            <li>REST hacia Gateway (:8080)</li>
+            <li>gRPC directo para pruebas (:9090)</li>
+          </ul>
+        </div>
+        <div class="box java">
+          <h3>Spring Cloud Gateway</h3>
+          <div class="meta">http://api-gateway:8080</div>
+          <ul>
+            <li>Enrutamiento declarativo a microservicios</li>
+            <li>Propagación de X-Correlation-Id</li>
+          </ul>
+        </div>
+        <div class="box java">
+          <h3>Eureka Server + LoadBalancer</h3>
+          <div class="meta">http://eureka-server:8761</div>
+          <ul>
+            <li>Registro y balanceo de instancias Java</li>
+            <li>Python y Go resueltos vía DNS Compose</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <div class="arrow">▼ REST (HTTP/JSON) · gRPC (HTTP/2 + Protobuf) ▼</div>
+
+    <section class="layer">
+      <div class="layer-head">
+        <span class="layer-title">Capa 2 · Microservicios de Negocio Políglotas</span>
+        <span class="layer-sub">Límites de dominio estrictos · Sin acceso cruzado a BD</span>
+      </div>
+      <div class="grid">
+        <div class="box java">
+          <h3>order-service (Java)</h3>
+          <div class="meta">:8081 / :8083 · Orquestador Saga</div>
+          <ul>
+            <li>Estados Saga: STARTED → COMPLETED / COMPENSATED</li>
+            <li>OutboxDispatcher con publisher confirms (#27)</li>
+            <li>Cliente REST (Inventory/Payment) y gRPC (Go)</li>
+          </ul>
+        </div>
+        <div class="box java">
+          <h3>inventory-service (Java)</h3>
+          <div class="meta">:8082 · Autoridad de Stock</div>
+          <ul>
+            <li>Reserva atómica de stock (/api/inventory/reserve)</li>
+            <li>Compensación idempotente (/api/inventory/release)</li>
+          </ul>
+        </div>
+        <div class="box python">
+          <h3>payment-service (Python)</h3>
+          <div class="meta">http://payment-service:8084</div>
+          <ul>
+            <li>REST POST /api/payments (AUTHORIZE / REJECT)</li>
+            <li>Consumidor/productor RabbitMQ con Inbox</li>
+          </ul>
+        </div>
+        <div class="box go">
+          <h3>fulfillment-service (Go)</h3>
+          <div class="meta">fulfillment-service:9090 · Hexagonal</div>
+          <ul>
+            <li>gRPC PrepareOrder (idempotente) y GetPreparationStatus</li>
+            <li>Outbox + Inbox + Pact V4 en tests/pacts/ (#25)</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <div class="arrow">▼ AMQP (Publisher Confirms · PERSISTENT · ACK post-persistencia) ▼</div>
+
+    <section class="layer">
+      <div class="layer-head">
+        <span class="layer-title">Capa 3 · Mensajería Asíncrona y Contratos</span>
+        <span class="layer-sub">RabbitMQ :5672 / UI :15672 · Pact V4</span>
+      </div>
+      <div class="grid">
+        <div class="box mq">
+          <h3>Exchange Principal</h3>
+          <div class="meta">sdcc.orders.events (topic, durable)</div>
+          <ul>
+            <li>order.created.v1, order.inventory.reserved.v1</li>
+            <li>order.payment.authorized.v1 / rejected.v1</li>
+            <li>order.fulfillment.completed.v1 / failed.v1</li>
+          </ul>
+        </div>
+        <div class="box mq">
+          <h3>Colas por Consumidor + DLQ</h3>
+          <div class="meta">sdcc.orders.dlx → orders.dlq</div>
+          <ul>
+            <li>orders.payment.queue · orders.fulfillment.queue</li>
+            <li>orders.saga.events.queue · orders.audit.queue</li>
+            <li>Reintentos limitados y aislamiento de poison messages</li>
+          </ul>
+        </div>
+        <div class="box python">
+          <h3>Pact V4 Contract Tests</h3>
+          <div class="meta">tests/pacts/*.json</div>
+          <ul>
+            <li>Validación Consumer-Driven de envelopes JSON</li>
+            <li>Previene roturas de contrato entre Java, Python y Go</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <div class="arrow">▼ Persistencia Aislada por Dominio (Database-per-Service) ▼</div>
+
+    <section class="layer">
+      <div class="layer-head">
+        <span class="layer-title">Capa 4 · Persistencia y Replicación PostgreSQL</span>
+        <span class="layer-sub">Primary :5432 + 2 Réplicas WAL :5433/:5434</span>
+      </div>
+      <div class="grid">
+        <div class="box db">
+          <h3>orders_db (order-service)</h3>
+          <div class="meta">Primary (R/W) + Replicas (R)</div>
+          <ul>
+            <li>orders, order_items, order_sagas</li>
+            <li>outbox_events, inbox_processed_events</li>
+          </ul>
+        </div>
+        <div class="box db">
+          <h3>inventory_db (inventory-service)</h3>
+          <div class="meta">Primary</div>
+          <ul>
+            <li>inventory_products, stock_movement_history</li>
+          </ul>
+        </div>
+        <div class="box db">
+          <h3>payments_db (payment-service)</h3>
+          <div class="meta">Dedicado Python</div>
+          <ul>
+            <li>payments, payment_inbox_events</li>
+          </ul>
+        </div>
+        <div class="box db">
+          <h3>fulfillment_db (fulfillment-service)</h3>
+          <div class="meta">Dedicado Go</div>
+          <ul>
+            <li>fulfillments, fulfillment_inbox_events, fulfillment_outbox_events</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <p class="footer">SDCC · Arquitectura Distribuida Orientada a Eventos · Docker Compose (sdcc-network)</p>
+</div>
+</body>
+</html>
