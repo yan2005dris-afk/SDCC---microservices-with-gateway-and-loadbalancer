@@ -111,7 +111,7 @@ export const RemotionVideo: React.FC = () => {
       <Composition
         id="YandrisGrpcPact"
         component={SceneYandrisGrpcPact}
-        durationInFrames={3600}
+        durationInFrames={5400}
         fps={30}
         width={1920}
         height={1080}
