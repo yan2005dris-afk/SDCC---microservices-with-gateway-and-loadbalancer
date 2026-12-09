@@ -22,3 +22,6 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# El Dockerfile usa npm ci: el lockfile del frontend sí se versiona.
+!package-lock.json

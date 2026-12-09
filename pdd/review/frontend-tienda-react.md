@@ -74,7 +74,7 @@ Formas JSON:
 
 ## 5. Contrato de salida
 
-- Carpeta `frontend/` nueva con la SPA y su imagen Docker.
+- Carpeta `src/frontend/` nueva con la SPA y su imagen Docker.
 - Servicio `frontend` añadido a `compose.yaml`:
 
   ```yaml
@@ -106,7 +106,7 @@ Formas JSON:
 
 ## 7. Archivos afectados
 
-- `frontend/` (nuevo): `package.json`, `vite.config.ts`, `tsconfig.json`,
+- `src/frontend/` (nuevo): `package.json`, `vite.config.ts`, `tsconfig.json`,
   `index.html`, `Dockerfile`, `nginx.conf`, `.gitignore`, `README.md` y `src/`
   (`main.tsx`, `App.tsx`, `types.ts`, `api/client.ts`,
   `context/CartContext.tsx`, `components/*`, `pages/*`).

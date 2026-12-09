@@ -26,7 +26,7 @@ S8. Contenedor nginx en Compose que sirve la SPA y enruta `/api` al gateway sin 
 
 ## Tasks
 
-- [ ] T1: Scaffold de `frontend/` (Vite + React + TypeScript + Tailwind v4 + react-router).
+- [ ] T1: Scaffold de `src/frontend/` (Vite + React + TypeScript + Tailwind v4 + react-router).
 - [ ] T2: Capa de API tipada y tipos de dominio compartidos con los DTO del backend.
 - [ ] T3: Componentes de layout y catálogo portados de HyperUI (header, footer, tarjetas con placeholder, filtros, paginación).
 - [ ] T4: Carrito, checkout y confirmación.
@@ -37,4 +37,4 @@ S8. Contenedor nginx en Compose que sirve la SPA y enruta `/api` al gateway sin 
 
 - L1: Task scaffolded for slug "frontend-tienda-react": Frontend React de la tienda (catálogo, checkout, pedidos y saga).
 - L2: Specs S1..S8 y tareas T1..T6 definidas con el humano (plantilla HyperUI, placeholders de imagen, historial incluido, nginx como contenedor).
-- L3: Implementación completa en `frontend/` (React + Vite + Tailwind v4 + react-router), servicio `frontend` en `compose.yaml` y evidencia S1..S8 verificada contra el stack real (build, DOM, HTTP e2e y flujo UI con Playwright).
+- L3: Implementación completa en `src/frontend/` (React + Vite + Tailwind v4 + react-router), servicio `frontend` en `compose.yaml` y evidencia S1..S8 verificada contra el stack real (build, DOM, HTTP e2e y flujo UI con Playwright).

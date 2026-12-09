@@ -340,7 +340,7 @@ El healthcheck del contenedor réplica confirma `pg_is_in_recovery()`. El reingr
 - **`docker compose down`** conserva volúmenes; **`down -v`** los borra y fuerza la reinserción de esquemas y semillas en el próximo arranque.
 
 ### Frontend (tienda React)
-La tienda web vive en `frontend/` (React + Vite + TypeScript + Tailwind) y nginx la sirve en `http://localhost:3000`: reenvía `/api` al `api-gateway:8080` dentro de la red de Compose (sin CORS). Cubre catálogo, carrito, checkout, historial de pedidos y el estado de la Saga (`/pedidos/:id`). Para desarrollo local: `cd frontend && npm install && npm run dev` (proxy a `localhost:8080`). Detalles en [frontend/README.md](frontend/README.md).
+La tienda web vive en `src/frontend/` (React + Vite + TypeScript + Tailwind) y nginx la sirve en `http://localhost:3000`: reenvía `/api` al `api-gateway:8080` dentro de la red de Compose (sin CORS). Cubre catálogo, carrito, checkout, historial de pedidos y el estado de la Saga (`/pedidos/:id`). Para desarrollo local: `cd src/frontend && npm install && npm run dev` (proxy a `localhost:8080`). Detalles en [src/frontend/README.md](src/frontend/README.md).
 
 ### Alternativa: Despliegue en Modo Clúster (Docker Swarm)
 Si deseas desplegar todo el clúster con alta disponibilidad, red overlay y escalado dinámico en **Docker Swarm**, dispones de los archivos listos en `deploy/`:
