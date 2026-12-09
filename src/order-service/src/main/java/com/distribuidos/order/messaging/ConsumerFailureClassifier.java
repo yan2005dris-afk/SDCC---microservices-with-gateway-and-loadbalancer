@@ -10,9 +10,9 @@ import org.springframework.stereotype.Component;
 public class ConsumerFailureClassifier {
 
   /**
-   * Un mensaje se reintenta salvo que una causa marcada lo haga permanente. Todo lo demás —
-   * fallos de conexión/BD explícitos o no clasificados — es transitorio por defecto (ver plan
-   * §1.3): se reintenta un número limitado de veces y termina en DLQ si persiste.
+   * Un mensaje se reintenta salvo que una causa marcada lo haga permanente. Todo lo demás — fallos
+   * de conexión/BD explícitos o no clasificados — es transitorio por defecto (ver plan §1.3): se
+   * reintenta un número limitado de veces y termina en DLQ si persiste.
    */
   public boolean isTransient(Throwable error) {
     Throwable current = error;
