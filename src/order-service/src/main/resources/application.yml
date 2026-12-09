@@ -97,11 +97,11 @@ sdcc:
       enabled: ${SDCC_PAYMENT_EVENTS_ENABLED:true}
   fulfillment:
     # fulfillment-service es Go y no se registra en Eureka: dirección directa.
-    enabled: ${SDCC_FULFILLMENT_ENABLED:true}
-    host: ${SDCC_FULFILLMENT_HOST:fulfillment-service}
-    port: ${SDCC_FULFILLMENT_PORT:9090}
-    # Presupuesto dentro del timelimiter del Gateway (6 s).
-    deadline: ${SDCC_FULFILLMENT_DEADLINE:1500ms}
+    grpc:
+      host: ${SDCC_FULFILLMENT_GRPC_HOST:fulfillment-service}
+      port: ${SDCC_FULFILLMENT_GRPC_PORT:9090}
+      # Presupuesto dentro del timelimiter del Gateway (6 s).
+      deadline: ${SDCC_FULFILLMENT_GRPC_DEADLINE:1500ms}
   inventory:
     base-url: ${SDCC_INVENTORY_BASE_URL:http://inventory-service}
     # Presupuesto de POST /api/orders (timelimiter del Gateway = 3 s):

@@ -261,3 +261,22 @@ mantiene como JSON plano porque `order-service` lo deserializa en `InventoryRese
   "message": "Stock insuficiente. Disponible: 2"
 }
 ```
+
+---
+
+## 4. Contrato gRPC (`order-service` → `fulfillment-service`)
+
+- **Target:** `fulfillment-service:9090` en Compose/Swarm; configurable mediante
+  `sdcc.fulfillment.grpc.host` (`SDCC_FULFILLMENT_GRPC_HOST`), `sdcc.fulfillment.grpc.port`
+  (`SDCC_FULFILLMENT_GRPC_PORT`) y `sdcc.fulfillment.grpc.deadline`
+  (`SDCC_FULFILLMENT_GRPC_DEADLINE`, por defecto `1500ms`).
+- **Contrato canónico:** [`proto/fulfillment.proto`](proto/fulfillment.proto), sincronizado con
+  [`src/proto/fulfillment.proto`](../../src/proto/fulfillment.proto) y
+  [`order-service/src/main/proto/fulfillment.proto`](../../src/order-service/src/main/proto/fulfillment.proto).
+- **Servicio:** `sdcc.fulfillment.v1.FulfillmentService`.
+- **RPC:** `PrepareOrder` inicia la preparación de forma idempotente;
+  `GetPreparationStatus` reconcilia el resultado cuando la primera llamada queda sin respuesta.
+- **Correlación:** el cliente propaga `x-correlation-id` como metadata y en el request.
+- **Éxito:** solo `PREPARATION_STATUS_READY` confirma la preparación. Tras `UNAVAILABLE` o
+  `DEADLINE_EXCEEDED`, se consulta el estado y solo un `READY` confirmado evita compensar la Saga;
+  `FAILED`, `PENDING`, `UNSPECIFIED`, NotFound y errores de transporte siguen la ruta de rechazo.

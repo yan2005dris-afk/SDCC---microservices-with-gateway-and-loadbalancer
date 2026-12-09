@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.distribuidos.fulfillment.proto.v1.FulfillmentServiceGrpc;
+import com.distribuidos.fulfillment.proto.v1.GetPreparationStatusRequest;
 import com.distribuidos.fulfillment.proto.v1.PreparationStatus;
 import com.distribuidos.fulfillment.proto.v1.PrepareOrderRequest;
 import com.distribuidos.fulfillment.proto.v1.PrepareOrderResponse;
@@ -34,6 +35,9 @@ class FulfillmentGrpcStepClientTest {
 
   private final AtomicReference<Metadata> capturedHeaders = new AtomicReference<>();
   private volatile PreparationStatus responseStatus = PreparationStatus.PREPARATION_STATUS_READY;
+  private volatile PreparationStatus reconciledStatus = PreparationStatus.PREPARATION_STATUS_READY;
+  private volatile Status.Code prepareErrorCode;
+  private volatile Status.Code statusErrorCode = Status.Code.NOT_FOUND;
   private volatile boolean invalidArgument;
   private volatile long delayMs;
 
@@ -57,8 +61,8 @@ class FulfillmentGrpcStepClientTest {
     server.shutdownNow().awaitTermination(5, TimeUnit.SECONDS);
   }
 
-  private FulfillmentGrpcStepClient client(Duration deadline) {
-    return new FulfillmentGrpcStepClient(FulfillmentServiceGrpc.newBlockingStub(channel), deadline);
+  private GrpcFulfillmentStepClient client(Duration deadline) {
+    return new GrpcFulfillmentStepClient(FulfillmentServiceGrpc.newBlockingStub(channel), deadline);
   }
 
   private List<OrderItem> items() {
@@ -89,6 +93,59 @@ class FulfillmentGrpcStepClientTest {
   }
 
   @Test
+  void unspecifiedStatusIsNotReady() {
+    responseStatus = PreparationStatus.PREPARATION_STATUS_UNSPECIFIED;
+
+    assertThat(client(DEADLINE).prepare("ORD-UNSPECIFIED", items(), "cid-unspecified").status())
+        .isNotEqualTo("READY");
+  }
+
+  @Test
+  void pendingStatusIsNotReady() {
+    responseStatus = PreparationStatus.PREPARATION_STATUS_PENDING;
+
+    assertThat(client(DEADLINE).prepare("ORD-PENDING", items(), "cid-pending").status())
+        .isNotEqualTo("READY");
+  }
+
+  @Test
+  void deadlineExceededReconcilesToReady() {
+    prepareErrorCode = Status.Code.DEADLINE_EXCEEDED;
+    statusErrorCode = null;
+    reconciledStatus = PreparationStatus.PREPARATION_STATUS_READY;
+
+    FulfillmentStepClient.FulfillmentResult result =
+        client(DEADLINE).prepare("ORD-DEADLINE-READY", items(), "cid-deadline");
+
+    assertThat(result.status()).isEqualTo("READY");
+    assertThat(result.fulfillmentId()).isEqualTo("ful-ORD-DEADLINE-READY");
+    Metadata.Key<String> key =
+        Metadata.Key.of("x-correlation-id", Metadata.ASCII_STRING_MARSHALLER);
+    assertThat(capturedHeaders.get().get(key)).isEqualTo("cid-deadline");
+  }
+
+  @Test
+  void unavailableReconcilesToReady() {
+    prepareErrorCode = Status.Code.UNAVAILABLE;
+    statusErrorCode = null;
+    reconciledStatus = PreparationStatus.PREPARATION_STATUS_READY;
+
+    FulfillmentStepClient.FulfillmentResult result =
+        client(DEADLINE).prepare("ORD-UNAVAILABLE-READY", items(), "cid-unavailable");
+
+    assertThat(result.status()).isEqualTo("READY");
+    assertThat(result.fulfillmentId()).isEqualTo("ful-ORD-UNAVAILABLE-READY");
+  }
+
+  @Test
+  void deadlineExceededWithoutReadyStatusIsRejected() {
+    prepareErrorCode = Status.Code.DEADLINE_EXCEEDED;
+
+    assertThatThrownBy(() -> client(DEADLINE).prepare("ORD-NOT-FOUND", items(), "cid-not-found"))
+        .isInstanceOf(FulfillmentUnavailableException.class);
+  }
+
+  @Test
   void invalidArgumentIsRejected() {
     invalidArgument = true;
 
@@ -105,7 +162,7 @@ class FulfillmentGrpcStepClientTest {
   }
 
   @Test
-  void deadlineExceededThrowsDomainException() {
+  void deadlineExceededWithoutRowThrowsDomainException() {
     delayMs = 1000;
 
     assertThatThrownBy(() -> client(Duration.ofMillis(50)).prepare("ORD-5", items(), "cid-5"))
@@ -130,6 +187,10 @@ class FulfillmentGrpcStepClientTest {
     @Override
     public void prepareOrder(
         PrepareOrderRequest request, StreamObserver<PrepareOrderResponse> observer) {
+      if (prepareErrorCode != null) {
+        observer.onError(Status.fromCode(prepareErrorCode).asRuntimeException());
+        return;
+      }
       if (delayMs > 0) {
         try {
           Thread.sleep(delayMs);
@@ -146,6 +207,22 @@ class FulfillmentGrpcStepClientTest {
               .setFulfillmentId("ful-" + request.getOrderNumber())
               .setOrderNumber(request.getOrderNumber())
               .setStatus(responseStatus)
+              .build());
+      observer.onCompleted();
+    }
+
+    @Override
+    public void getPreparationStatus(
+        GetPreparationStatusRequest request, StreamObserver<PrepareOrderResponse> observer) {
+      if (statusErrorCode != null) {
+        observer.onError(Status.fromCode(statusErrorCode).asRuntimeException());
+        return;
+      }
+      observer.onNext(
+          PrepareOrderResponse.newBuilder()
+              .setFulfillmentId("ful-" + request.getOrderNumber())
+              .setOrderNumber(request.getOrderNumber())
+              .setStatus(reconciledStatus)
               .build());
       observer.onCompleted();
     }

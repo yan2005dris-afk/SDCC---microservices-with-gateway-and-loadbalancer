@@ -236,10 +236,9 @@ services:
       - SDCC_PAYMENT_BASE_URL=http://payment-service:8084
       - SDCC_PAYMENT_CONNECT_TIMEOUT=${SDCC_PAYMENT_CONNECT_TIMEOUT:-300ms}
       - SDCC_PAYMENT_READ_TIMEOUT=${SDCC_PAYMENT_READ_TIMEOUT:-1200ms}
-      - SDCC_FULFILLMENT_ENABLED=${SDCC_FULFILLMENT_ENABLED:-true}
-      - SDCC_FULFILLMENT_HOST=fulfillment-service
-      - SDCC_FULFILLMENT_PORT=9090
-      - SDCC_FULFILLMENT_DEADLINE=${SDCC_FULFILLMENT_DEADLINE:-1500ms}
+      - SDCC_FULFILLMENT_GRPC_HOST=${SDCC_FULFILLMENT_GRPC_HOST:-fulfillment-service}
+      - SDCC_FULFILLMENT_GRPC_PORT=${SDCC_FULFILLMENT_GRPC_PORT:-9090}
+      - SDCC_FULFILLMENT_GRPC_DEADLINE=${SDCC_FULFILLMENT_GRPC_DEADLINE:-1500ms}
       - SPRING_PROFILES_ACTIVE=docker
     healthcheck:
       test: ["CMD", "curl", "-fs", "http://localhost:8081/actuator/health/readiness"]
@@ -263,6 +262,8 @@ services:
       rabbitmq:
         condition: service_healthy
       payment-service:
+        condition: service_healthy
+      fulfillment-service:
         condition: service_healthy
     networks:
       - sdcc-network
@@ -304,10 +305,9 @@ services:
       - SDCC_PAYMENT_BASE_URL=http://payment-service:8084
       - SDCC_PAYMENT_CONNECT_TIMEOUT=${SDCC_PAYMENT_CONNECT_TIMEOUT:-300ms}
       - SDCC_PAYMENT_READ_TIMEOUT=${SDCC_PAYMENT_READ_TIMEOUT:-1200ms}
-      - SDCC_FULFILLMENT_ENABLED=${SDCC_FULFILLMENT_ENABLED:-true}
-      - SDCC_FULFILLMENT_HOST=fulfillment-service
-      - SDCC_FULFILLMENT_PORT=9090
-      - SDCC_FULFILLMENT_DEADLINE=${SDCC_FULFILLMENT_DEADLINE:-1500ms}
+      - SDCC_FULFILLMENT_GRPC_HOST=${SDCC_FULFILLMENT_GRPC_HOST:-fulfillment-service}
+      - SDCC_FULFILLMENT_GRPC_PORT=${SDCC_FULFILLMENT_GRPC_PORT:-9090}
+      - SDCC_FULFILLMENT_GRPC_DEADLINE=${SDCC_FULFILLMENT_GRPC_DEADLINE:-1500ms}
       - SPRING_PROFILES_ACTIVE=docker
     healthcheck:
       test: ["CMD", "curl", "-fs", "http://localhost:8081/actuator/health/readiness"]
@@ -331,6 +331,8 @@ services:
       rabbitmq:
         condition: service_healthy
       payment-service:
+        condition: service_healthy
+      fulfillment-service:
         condition: service_healthy
     networks:
       - sdcc-network
@@ -398,6 +400,16 @@ services:
       RABBITMQ_VHOST: ${RABBITMQ_VHOST:-/}
       MESSAGING_MAX_RETRIES: ${MESSAGING_MAX_RETRIES:-3}
       MESSAGING_RETRY_EXCHANGE: ${MESSAGING_RETRY_EXCHANGE:-sdcc.orders.retry}
+    healthcheck:
+      test:
+        - "CMD"
+        - "/grpc_health_probe"
+        - "-addr=127.0.0.1:9090"
+        - "-service=sdcc.fulfillment.v1.FulfillmentService"
+      interval: 10s
+      timeout: 3s
+      retries: 3
+      start_period: 15s
     depends_on:
       postgres-primary:
         condition: service_healthy

@@ -137,14 +137,17 @@ func serve(ctx context.Context, dependencies *runtimeDependencies, address strin
 
 	select {
 	case <-ctx.Done():
+		server.SetNotServing()
 		server.GracefulStop()
 		return ctx.Err()
 	case err := <-serverDone:
+		server.SetNotServing()
 		if err != nil {
 			return fmt.Errorf("serve gRPC: %w", err)
 		}
 		return nil
 	case err := <-consumerDone:
+		server.SetNotServing()
 		if err != nil && !errors.Is(err, context.Canceled) {
 			server.Stop()
 			return fmt.Errorf("consume RabbitMQ events: %w", err)

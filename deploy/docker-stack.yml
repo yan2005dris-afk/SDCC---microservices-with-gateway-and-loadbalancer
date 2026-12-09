@@ -240,6 +240,9 @@ services:
       - DB_REPLICA2_URL=jdbc:postgresql://postgres-replica2:5432/orders_db
       - DB_USER=${POSTGRES_USER:-admin}
       - DB_PASSWORD=${POSTGRES_PASSWORD:-admin_demo_change_me}
+      - SDCC_FULFILLMENT_GRPC_HOST=${SDCC_FULFILLMENT_GRPC_HOST:-fulfillment-service}
+      - SDCC_FULFILLMENT_GRPC_PORT=${SDCC_FULFILLMENT_GRPC_PORT:-9090}
+      - SDCC_FULFILLMENT_GRPC_DEADLINE=${SDCC_FULFILLMENT_GRPC_DEADLINE:-1500ms}
       - SPRING_PROFILES_ACTIVE=docker
     # Necesario para que update_config "start-first" espere a la nueva tarea sana.
     healthcheck:
@@ -300,6 +303,57 @@ services:
     ports:
       - target: 8082
         published: 8082
+        protocol: tcp
+        mode: ingress
+    networks:
+      - sdcc-swarm-network
+    deploy:
+      replicas: 1
+      restart_policy:
+        condition: on-failure
+        delay: 5s
+        max_attempts: 5
+      resources:
+        limits:
+          cpus: "0.5"
+          memory: 512M
+        reservations:
+          cpus: "0.1"
+          memory: 256M
+
+# -----------------------------------------------------------------------------
+# MICROSERVICIO: FULFILLMENT SERVICE (Go + gRPC)
+# -----------------------------------------------------------------------------
+  fulfillment-service:
+    image: sdcc/fulfillment-service:${IMAGE_TAG:-latest}
+    stop_grace_period: 30s
+    environment:
+      DB_HOST: postgres-primary
+      DB_PORT: 5432
+      DB_NAME: fulfillment_db
+      DB_USER: ${POSTGRES_USER:-admin}
+      DB_PASSWORD: ${POSTGRES_PASSWORD:-admin_demo_change_me}
+      DB_SSLMODE: disable
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_PORT: 5672
+      RABBITMQ_USER: ${RABBITMQ_USER:-sdcc_user}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-sdcc_demo_change_me}
+      RABBITMQ_VHOST: ${RABBITMQ_VHOST:-/}
+      MESSAGING_MAX_RETRIES: ${MESSAGING_MAX_RETRIES:-3}
+      MESSAGING_RETRY_EXCHANGE: ${MESSAGING_RETRY_EXCHANGE:-sdcc.orders.retry}
+    healthcheck:
+      test:
+        - "CMD"
+        - "/grpc_health_probe"
+        - "-addr=127.0.0.1:9090"
+        - "-service=sdcc.fulfillment.v1.FulfillmentService"
+      interval: 10s
+      timeout: 3s
+      retries: 3
+      start_period: 30s
+    ports:
+      - target: 9090
+        published: ${FULFILLMENT_GRPC_PORT:-9090}
         protocol: tcp
         mode: ingress
     networks:

@@ -3,7 +3,6 @@ package com.distribuidos.order.saga;
 import com.distribuidos.fulfillment.proto.v1.FulfillmentServiceGrpc;
 import io.grpc.ManagedChannel;
 import io.grpc.ManagedChannelBuilder;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -16,25 +15,30 @@ import org.springframework.context.annotation.Configuration;
 @EnableConfigurationProperties(FulfillmentClientProperties.class)
 public class FulfillmentClientConfig {
 
+  /**
+   * Crea el canal gRPC directo y en texto plano hacia fulfillment-service.
+   *
+   * @param properties configuración del host y puerto
+   * @return canal gRPC administrado
+   */
   @Bean(destroyMethod = "shutdownNow")
-  @ConditionalOnProperty(
-      name = "sdcc.fulfillment.enabled",
-      havingValue = "true",
-      matchIfMissing = true)
   public ManagedChannel fulfillmentChannel(FulfillmentClientProperties properties) {
     return ManagedChannelBuilder.forAddress(properties.host(), properties.port())
         .usePlaintext()
         .build();
   }
 
+  /**
+   * Crea la implementación gRPC real del paso de fulfillment de la Saga.
+   *
+   * @param fulfillmentChannel canal gRPC administrado
+   * @param properties configuración del deadline
+   * @return cliente real de fulfillment
+   */
   @Bean
-  @ConditionalOnProperty(
-      name = "sdcc.fulfillment.enabled",
-      havingValue = "true",
-      matchIfMissing = true)
   public FulfillmentStepClient fulfillmentGrpcStepClient(
       ManagedChannel fulfillmentChannel, FulfillmentClientProperties properties) {
-    return new FulfillmentGrpcStepClient(
+    return new GrpcFulfillmentStepClient(
         FulfillmentServiceGrpc.newBlockingStub(fulfillmentChannel), properties.deadline());
   }
 }

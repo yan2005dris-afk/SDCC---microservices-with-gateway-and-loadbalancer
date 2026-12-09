@@ -20,12 +20,18 @@ import (
 
 const ServiceName = "sdcc.fulfillment.v1.FulfillmentService"
 
+// Server wraps the gRPC server with its health service for ordered shutdown.
+type Server struct {
+	*grpc.Server
+	healthServer *health.Server
+}
+
 type fulfillmentServer struct {
 	fulfillmentv1.UnimplementedFulfillmentServiceServer
 	service *app.Service
 }
 
-func NewServer(service *app.Service) *grpc.Server {
+func NewServer(service *app.Service) *Server {
 	server := grpc.NewServer()
 	fulfillmentv1.RegisterFulfillmentServiceServer(server, &fulfillmentServer{service: service})
 	healthServer := health.NewServer()
@@ -33,7 +39,13 @@ func NewServer(service *app.Service) *grpc.Server {
 	healthServer.SetServingStatus(ServiceName, healthpb.HealthCheckResponse_SERVING)
 	healthpb.RegisterHealthServer(server, healthServer)
 	reflection.Register(server)
-	return server
+	return &Server{Server: server, healthServer: healthServer}
+}
+
+// SetNotServing removes this service from readiness before the server drains requests.
+func (s *Server) SetNotServing() {
+	s.healthServer.SetServingStatus("", healthpb.HealthCheckResponse_NOT_SERVING)
+	s.healthServer.SetServingStatus(ServiceName, healthpb.HealthCheckResponse_NOT_SERVING)
 }
 
 func (s *fulfillmentServer) PrepareOrder(ctx context.Context, request *fulfillmentv1.PrepareOrderRequest) (*fulfillmentv1.PrepareOrderResponse, error) {

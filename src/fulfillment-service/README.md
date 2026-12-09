@@ -31,6 +31,18 @@ grpcurl -plaintext localhost:9090 sdcc.fulfillment.v1.FulfillmentService/GetPrep
   -d '{"order_number":"ORD-abc123","correlation_id":"cid-12345"}'
 ```
 
+Compose y Swarm ejecutan este probe, incluido en la imagen distroless:
+
+```bash
+/grpc_health_probe -addr=127.0.0.1:9090 -service=sdcc.fulfillment.v1.FulfillmentService
+```
+
+Al recibir SIGTERM el health service cambia a `NOT_SERVING` antes de drenar las llamadas gRPC.
+`order-service` se conecta directamente a `fulfillment-service:9090`; host, puerto y deadline se
+configuran con `sdcc.fulfillment.grpc.host`, `sdcc.fulfillment.grpc.port` y
+`sdcc.fulfillment.grpc.deadline` (variables `SDCC_FULFILLMENT_GRPC_HOST`,
+`SDCC_FULFILLMENT_GRPC_PORT` y `SDCC_FULFILLMENT_GRPC_DEADLINE`; deadline por defecto `1500ms`).
+
 `PrepareOrder` recibe `order_number`, al menos un item con `product_code` y `quantity > 0`, `correlation_id` y `simulate_outcome` opcional (`FAIL` simula un resultado fallido). También propaga el metadata gRPC `x-correlation-id`, que tiene precedencia sobre el campo del request.
 
 ## Regenerar stubs Protobuf
