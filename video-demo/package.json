@@ -10,7 +10,12 @@
     "build:andy": "npx remotion render src/index.tsx AndyFailover out/andy_failover.mp4",
     "build:yandris-grpc": "npx remotion render src/index.tsx YandrisGrpcPact out/yandris_grpc_pact_p09_p10.mp4",
     "build:intro": "npx remotion render src/index.tsx Intro out/intro.mp4",
-    "build:outro": "npx remotion render src/index.tsx Outro out/outro.mp4"
+    "build:outro": "npx remotion render src/index.tsx Outro out/outro.mp4",
+    "build:intros-event-driven": "npx remotion render src/index.tsx IntrosEventDriven out/intros_event_driven.mp4",
+    "build:intro-tramo1": "npx remotion render src/index.tsx IntroTramo1 out/intro_tramo1.mp4",
+    "build:intro-tramo2": "npx remotion render src/index.tsx IntroTramo2 out/intro_tramo2.mp4",
+    "build:intro-tramo3": "npx remotion render src/index.tsx IntroTramo3 out/intro_tramo3.mp4",
+    "build:intro-tramo4": "npx remotion render src/index.tsx IntroTramo4 out/intro_tramo4.mp4"
   },
   "dependencies": {
     "framer-motion": "^11.18.2",

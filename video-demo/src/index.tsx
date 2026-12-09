@@ -7,6 +7,27 @@ import { SceneAllisonTransactions } from "./SceneAllisonTransactions";
 import { SceneAndyFailover } from "./SceneAndyFailover";
 import { VideoGinoFull } from "./VideoGinoFull";
 import { SceneYandrisGrpcPact } from "./SceneYandrisGrpcPact";
+import { MemberIntro, EVENT_INTROS } from "./MemberIntro";
+
+/** Intros de los 4 tramos del video event-driven (5 s cada una = 20 s). */
+export const IntrosEventDriven: React.FC = () => {
+  return (
+    <Series>
+      <Series.Sequence durationInFrames={150}>
+        <MemberIntro {...EVENT_INTROS.tramo1} />
+      </Series.Sequence>
+      <Series.Sequence durationInFrames={150}>
+        <MemberIntro {...EVENT_INTROS.tramo2} />
+      </Series.Sequence>
+      <Series.Sequence durationInFrames={150}>
+        <MemberIntro {...EVENT_INTROS.tramo3} />
+      </Series.Sequence>
+      <Series.Sequence durationInFrames={150}>
+        <MemberIntro {...EVENT_INTROS.tramo4} />
+      </Series.Sequence>
+    </Series>
+  );
+};
 
 export const FullVideoPresentation: React.FC = () => {
   return (
@@ -112,6 +133,57 @@ export const RemotionVideo: React.FC = () => {
         id="YandrisGrpcPact"
         component={SceneYandrisGrpcPact}
         durationInFrames={5400}
+        fps={30}
+        width={1920}
+        height={1080}
+      />
+
+      {/* Intros del video event-driven (5 s = 150 frames cada una) */}
+      <Composition
+        id="IntroTramo1"
+        component={MemberIntro}
+        durationInFrames={150}
+        fps={30}
+        width={1920}
+        height={1080}
+        defaultProps={EVENT_INTROS.tramo1}
+      />
+
+      <Composition
+        id="IntroTramo2"
+        component={MemberIntro}
+        durationInFrames={150}
+        fps={30}
+        width={1920}
+        height={1080}
+        defaultProps={EVENT_INTROS.tramo2}
+      />
+
+      <Composition
+        id="IntroTramo3"
+        component={MemberIntro}
+        durationInFrames={150}
+        fps={30}
+        width={1920}
+        height={1080}
+        defaultProps={EVENT_INTROS.tramo3}
+      />
+
+      <Composition
+        id="IntroTramo4"
+        component={MemberIntro}
+        durationInFrames={150}
+        fps={30}
+        width={1920}
+        height={1080}
+        defaultProps={EVENT_INTROS.tramo4}
+      />
+
+      {/* Las cuatro intros seguidas en el orden del guion (20 s) */}
+      <Composition
+        id="IntrosEventDriven"
+        component={IntrosEventDriven}
+        durationInFrames={600}
         fps={30}
         width={1920}
         height={1080}
