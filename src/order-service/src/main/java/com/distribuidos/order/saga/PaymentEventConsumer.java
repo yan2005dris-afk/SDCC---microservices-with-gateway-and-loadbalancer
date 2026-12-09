@@ -1,34 +1,32 @@
 package com.distribuidos.order.saga;
 
-import com.distribuidos.order.model.InboxProcessedEvent;
+import com.distribuidos.order.messaging.ConsumerFailureHandler;
+import com.distribuidos.order.messaging.PermanentMessageException;
 import com.distribuidos.order.observability.MdcKeys;
-import com.distribuidos.order.repository.InboxProcessedEventRepository;
 import com.distribuidos.order.repository.OrderSagaRepository;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.rabbitmq.client.Channel;
 import java.nio.charset.StandardCharsets;
+import java.time.OffsetDateTime;
+import java.time.format.DateTimeParseException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
 import org.springframework.amqp.core.Message;
 import org.springframework.amqp.rabbit.annotation.RabbitListener;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
-import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Consumidor idempotente de eventos de pago desde {@code payment-service} (Python).
  *
  * <p>Procesa {@code order.payment.authorized.v1} y {@code order.payment.rejected.v1} desde la cola
  * {@code orders.saga.events.queue}. Deduplica por {@code eventId} usando {@code
- * InboxProcessedEvent}. Solo avanza la Saga si está en estado {@code PAYMENT_PENDING}; nunca
- * re-dirige una Saga terminada.
+ * IdempotentInboxService}.
  *
  * <p><b>Restricción de autoridad:</b> la transición de la Saga es responsabilidad del orquestador
- * síncrono REST. Este consumidor solo registra eventos para observabilidad y aplica compensación si
- * aún hay pago pendiente.
+ * síncrono REST. Este consumidor solo registra eventos para observabilidad.
  */
 @Component
 @ConditionalOnProperty(
@@ -37,115 +35,83 @@ import org.springframework.transaction.annotation.Transactional;
     matchIfMissing = true)
 public class PaymentEventConsumer {
 
+  public static final String QUEUE = "orders.saga.events.queue";
+
   private static final Logger log = LoggerFactory.getLogger(PaymentEventConsumer.class);
 
   private final ObjectMapper objectMapper;
-  private final InboxProcessedEventRepository inboxRepository;
+  private final IdempotentInboxService inbox;
   private final OrderSagaRepository sagaRepository;
+  private final ConsumerFailureHandler failureHandler;
 
   public PaymentEventConsumer(
       ObjectMapper objectMapper,
-      InboxProcessedEventRepository inboxRepository,
-      OrderSagaRepository sagaRepository) {
+      IdempotentInboxService inbox,
+      OrderSagaRepository sagaRepository,
+      ConsumerFailureHandler failureHandler) {
     this.objectMapper = objectMapper;
-    this.inboxRepository = inboxRepository;
+    this.inbox = inbox;
     this.sagaRepository = sagaRepository;
+    this.failureHandler = failureHandler;
   }
 
-  @RabbitListener(queues = "orders.saga.events.queue", ackMode = "MANUAL")
-  @Transactional
+  @RabbitListener(queues = QUEUE, ackMode = "MANUAL")
   public void onMessage(Message message, Channel channel) throws Exception {
     String eventId = null;
     String correlationId = null;
     try {
       String body = new String(message.getBody(), StandardCharsets.UTF_8);
       JsonNode envelope = objectMapper.readTree(body);
+      if (envelope == null || !envelope.isObject()) {
+        throw new PermanentMessageException("expected object envelope");
+      }
 
-      eventId = envelope.path("eventId").asText();
-      String eventType = envelope.path("eventType").asText();
-      correlationId = envelope.path("correlationId").asText();
-      String orderNumber = envelope.path("aggregateId").asText();
+      eventId = envelope.path("eventId").textValue();
+      String eventType = envelope.path("eventType").textValue();
+      correlationId = envelope.path("correlationId").textValue();
+      validateRequired(eventId, "eventId", 64);
+      validateRequired(eventType, "eventType", 100);
+      validateRequired(correlationId, "correlationId", 128);
 
       MDC.put(MdcKeys.CORRELATION_ID, correlationId);
 
       if (!isPaymentEvent(eventType)) {
         log.debug("event.ignored eventId={} eventType={} (no payment event)", eventId, eventType);
-        channel.basicAck(message.getMessageProperties().getDeliveryTag(), false);
-        return;
-      }
-
-      // Deduplica por eventId.
-      if (alreadyProcessed(eventId)) {
+      } else {
+        if (!"payment-service".equals(envelope.path("producer").asText())) {
+          throw new PermanentMessageException("unsupported payment event producer");
+        }
+        String orderNumber = envelope.path("aggregateId").textValue();
+        if (orderNumber != null && orderNumber.length() > 64) {
+          throw new PermanentMessageException("invalid aggregateId");
+        }
+        String status = envelope.path("payload").path("status").asText();
+        var meta =
+            new InboxEventMetadata(
+                eventId,
+                eventType,
+                "PaymentEventConsumer",
+                correlationId,
+                parseOccurredAt(envelope.path("occurredAt").asText()),
+                orderNumber);
+        boolean first =
+            inbox.processIdempotently(
+                meta, () -> logSagaState(orderNumber, status, meta.correlationId()));
         log.info(
-            "event.deduplicated eventId={} eventType={} orderNumber={} cid={}",
+            "{} eventId={} eventType={} orderNumber={} cid={}",
+            first ? "event.processed" : "event.deduplicated",
             eventId,
             eventType,
             orderNumber,
             correlationId);
-        channel.basicAck(message.getMessageProperties().getDeliveryTag(), false);
-        return;
       }
-
-      String status = envelope.path("payload").path("status").asText();
-      log.info(
-          "payment.event.received eventId={} eventType={} orderNumber={} status={} cid={}",
-          eventId,
-          eventType,
-          orderNumber,
-          status,
-          correlationId);
-
-      // Solo registra y loguea; la Saga ya fue avanzada por la llamada REST síncrona del
-      // orquestador. Este consumidor ofrece observabilidad y, en el futuro, podría aplicar
-      // compensación si la Saga aún estuviera en PAYMENT_PENDING (no sucede en flujo normal).
-      var saga = sagaRepository.findByOrderNumber(orderNumber).orElse(null);
-      if (saga != null) {
-        log.info(
-            "payment.event.processed orderNumber={} sagaStatus={} eventStatus={} cid={}",
-            orderNumber,
-            saga.getStatus(),
-            status,
-            correlationId);
-      }
-
-      recordProcessedEvent(eventId, eventType, correlationId);
-
-      log.debug("event.acked eventId={} cid={}", eventId, correlationId);
-      channel.basicAck(message.getMessageProperties().getDeliveryTag(), false);
-
-    } catch (DataIntegrityViolationException ex) {
-      // Deduplica por race condition (dos procesos procesaron al mismo tiempo el mismo eventId).
-      log.info(
-          "event.deduplicated.race eventId={} correlationId={} (uniqueness constraint)",
-          eventId,
-          correlationId);
-      try {
-        channel.basicAck(message.getMessageProperties().getDeliveryTag(), false);
-      } catch (Exception ackError) {
-        log.error("event.ack.failed eventId={} cid={}", eventId, correlationId, ackError);
-      }
-
     } catch (Exception ex) {
-      log.error(
-          "event.processing.failed eventId={} correlationId={} error={}",
-          eventId,
-          correlationId,
-          ex.getMessage(),
-          ex);
-      // Sin requeue: el mensaje va a la DLX (sdcc.orders.dlx) en vez de reintentarse en bucle.
-      try {
-        channel.basicNack(message.getMessageProperties().getDeliveryTag(), false, false);
-      } catch (Exception nackError) {
-        log.error(
-            "event.nack.failed eventId={} cid={} nackError={}",
-            eventId,
-            correlationId,
-            nackError.getMessage());
-      }
-
+      failureHandler.handle(message, channel, QUEUE, ex, eventId, correlationId);
+      return;
     } finally {
       MDC.remove(MdcKeys.CORRELATION_ID);
     }
+    channel.basicAck(message.getMessageProperties().getDeliveryTag(), false);
   }
 
   static boolean isPaymentEvent(String eventType) {
@@ -156,17 +122,30 @@ public class PaymentEventConsumer {
             || eventType.equals("order.payment.rejected"));
   }
 
-  private boolean alreadyProcessed(String eventId) {
-    return inboxRepository.existsByEventId(eventId);
+  private static void validateRequired(String value, String field, int maxLength) {
+    if (value == null || value.isBlank() || value.length() > maxLength) {
+      throw new PermanentMessageException("invalid " + field);
+    }
   }
 
-  @Transactional
-  protected void recordProcessedEvent(String eventId, String eventType, String correlationId) {
-    InboxProcessedEvent processed = new InboxProcessedEvent();
-    processed.setEventId(eventId);
-    processed.setEventType(eventType);
-    processed.setConsumerName("PaymentEventConsumer");
-    processed.setCorrelationId(correlationId);
-    inboxRepository.saveAndFlush(processed);
+  private static OffsetDateTime parseOccurredAt(String value) {
+    try {
+      return OffsetDateTime.parse(value);
+    } catch (DateTimeParseException ignored) {
+      return null;
+    }
+  }
+
+  private void logSagaState(String orderNumber, String status, String cid) {
+    sagaRepository
+        .findByOrderNumber(orderNumber)
+        .ifPresent(
+            saga ->
+                log.info(
+                    "payment.event.processed orderNumber={} sagaStatus={} eventStatus={} cid={}",
+                    orderNumber,
+                    saga.getStatus(),
+                    status,
+                    cid));
   }
 }

@@ -3,16 +3,22 @@ package com.distribuidos.order.saga;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import com.distribuidos.order.messaging.ConsumerFailureClassifier;
+import com.distribuidos.order.messaging.ConsumerFailureHandler;
+import com.distribuidos.order.messaging.RetryProperties;
+import com.distribuidos.order.messaging.RetryRepublisher;
 import com.distribuidos.order.model.OrderSaga;
-import com.distribuidos.order.repository.InboxProcessedEventRepository;
 import com.distribuidos.order.repository.OrderSagaRepository;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.rabbitmq.client.Channel;
 import java.nio.charset.StandardCharsets;
+import java.time.OffsetDateTime;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -27,7 +33,9 @@ class PaymentEventConsumerTest {
 
   private static final long DELIVERY_TAG = 7L;
 
-  @Mock private InboxProcessedEventRepository inboxRepository;
+  @Mock private IdempotentInboxService inbox;
+  @Mock private ConsumerFailureHandler failureHandler;
+  @Mock private RetryRepublisher republisher;
   @Mock private OrderSagaRepository sagaRepository;
   @Mock private Channel channel;
 
@@ -35,7 +43,7 @@ class PaymentEventConsumerTest {
 
   @BeforeEach
   void setUp() {
-    consumer = new PaymentEventConsumer(new ObjectMapper(), inboxRepository, sagaRepository);
+    consumer = new PaymentEventConsumer(new ObjectMapper(), inbox, sagaRepository, failureHandler);
   }
 
   private Message message(String body) {
@@ -54,48 +62,80 @@ class PaymentEventConsumerTest {
   }
 
   @Test
-  void paymentEventIsLoggedAndRecordedOnce() throws Exception {
+  void firstDelivery_persistsInboxWithMetadata_thenAcks() throws Exception {
     OrderSaga saga = new OrderSaga();
     saga.setOrderNumber("ORD-1");
     saga.setStatus(SagaStatus.COMPLETED);
-    when(inboxRepository.existsByEventId("evt-1")).thenReturn(false);
+    InboxEventMetadata metadata =
+        new InboxEventMetadata(
+            "evt-1",
+            "order.payment.authorized.v1",
+            "PaymentEventConsumer",
+            "cid-1",
+            OffsetDateTime.parse("2026-12-07T20:00:00Z"),
+            "ORD-1");
+    when(inbox.processIdempotently(eq(metadata), any()))
+        .thenAnswer(
+            invocation -> {
+              invocation.<Runnable>getArgument(1).run();
+              return true;
+            });
     when(sagaRepository.findByOrderNumber("ORD-1")).thenReturn(Optional.of(saga));
 
     consumer.onMessage(
         message(event("evt-1", "order.payment.authorized.v1", "ORD-1", "AUTHORIZED")), channel);
 
-    verify(inboxRepository).saveAndFlush(any());
-    verify(channel).basicAck(DELIVERY_TAG, false);
+    var order = inOrder(inbox, channel);
+    order.verify(inbox).processIdempotently(eq(metadata), any());
+    order.verify(channel).basicAck(DELIVERY_TAG, false);
     // No re-dirige una Saga ya terminada.
     assertThat(saga.getStatus()).isEqualTo(SagaStatus.COMPLETED);
   }
 
   @Test
-  void duplicateEventIsAcknowledgedWithoutRecording() throws Exception {
-    when(inboxRepository.existsByEventId("evt-dup")).thenReturn(true);
+  void duplicateEventId_acksWithoutSecondEffect() throws Exception {
+    when(inbox.processIdempotently(any(), any())).thenReturn(false);
 
     consumer.onMessage(
         message(event("evt-dup", "order.payment.authorized.v1", "ORD-1", "AUTHORIZED")), channel);
 
-    verify(inboxRepository, never()).saveAndFlush(any());
+    verifyNoInteractions(sagaRepository);
     verify(channel).basicAck(DELIVERY_TAG, false);
   }
 
   @Test
-  void nonPaymentEventIsIgnored() throws Exception {
+  void nonPaymentEvent_acksWithoutInbox() throws Exception {
     consumer.onMessage(message(event("evt-x", "order.created.v1", "ORD-1", "STARTED")), channel);
 
-    verify(inboxRepository, never()).existsByEventId(any());
+    verifyNoInteractions(inbox);
     verify(channel).basicAck(DELIVERY_TAG, false);
   }
 
   @Test
-  void failureIsDeadLetteredWithoutRequeue() throws Exception {
-    when(inboxRepository.existsByEventId(any())).thenThrow(new RuntimeException("db down"));
+  void inboxThrowsTransient_delegatesToFailureHandler_noAck() throws Exception {
+    RuntimeException error = new RuntimeException("db down");
+    when(inbox.processIdempotently(any(), any())).thenThrow(error);
+    Message delivery = message(event("evt-err", "order.payment.rejected.v1", "ORD-1", "REJECTED"));
 
-    consumer.onMessage(
-        message(event("evt-err", "order.payment.rejected.v1", "ORD-1", "REJECTED")), channel);
+    consumer.onMessage(delivery, channel);
 
+    verify(failureHandler)
+        .handle(delivery, channel, PaymentEventConsumer.QUEUE, error, "evt-err", "cid-1");
+    verify(channel, never()).basicAck(eq(DELIVERY_TAG), any(Boolean.class));
+  }
+
+  @Test
+  void missingEventId_isPermanent_deadLettered() throws Exception {
+    ConsumerFailureHandler realHandler =
+        new ConsumerFailureHandler(
+            new ConsumerFailureClassifier(), republisher, new RetryProperties());
+    PaymentEventConsumer listener =
+        new PaymentEventConsumer(new ObjectMapper(), inbox, sagaRepository, realHandler);
+    Message delivery = message(event("", "order.payment.rejected.v1", "ORD-1", "REJECTED"));
+
+    listener.onMessage(delivery, channel);
+
+    verifyNoInteractions(inbox, republisher);
     verify(channel).basicNack(DELIVERY_TAG, false, false);
     verify(channel, never()).basicAck(eq(DELIVERY_TAG), any(Boolean.class));
   }

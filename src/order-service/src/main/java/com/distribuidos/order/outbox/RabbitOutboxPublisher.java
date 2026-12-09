@@ -1,16 +1,14 @@
 package com.distribuidos.order.outbox;
 
+import com.distribuidos.order.messaging.ConfirmedRabbitSender;
 import com.distribuidos.order.model.OutboxEvent;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import java.util.UUID;
-import java.util.concurrent.ExecutionException;
-import java.util.concurrent.TimeUnit;
-import java.util.concurrent.TimeoutException;
+import java.nio.charset.StandardCharsets;
+import org.springframework.amqp.core.Message;
 import org.springframework.amqp.core.MessageDeliveryMode;
-import org.springframework.amqp.rabbit.connection.CorrelationData;
-import org.springframework.amqp.rabbit.core.RabbitTemplate;
+import org.springframework.amqp.core.MessageProperties;
 import org.springframework.stereotype.Component;
 
 /** Publicador RabbitMQ que considera entregado el evento solo después de ACK y sin returns. */
@@ -19,62 +17,34 @@ public class RabbitOutboxPublisher implements OutboxPublisher {
 
   private static final String PRODUCER = "order-service";
 
-  private final RabbitTemplate rabbitTemplate;
+  private final ConfirmedRabbitSender sender;
   private final ObjectMapper objectMapper;
   private final OutboxProperties properties;
 
   public RabbitOutboxPublisher(
-      RabbitTemplate rabbitTemplate, ObjectMapper objectMapper, OutboxProperties properties) {
-    this.rabbitTemplate = rabbitTemplate;
+      ConfirmedRabbitSender sender, ObjectMapper objectMapper, OutboxProperties properties) {
+    this.sender = sender;
     this.objectMapper = objectMapper;
     this.properties = properties;
-    this.rabbitTemplate.setMandatory(true);
   }
 
   @Override
   public void publish(OutboxEvent event) {
     String body = serializeEnvelope(event);
-    CorrelationData correlationData = new CorrelationData(UUID.randomUUID().toString());
+    MessageProperties messageProperties = new MessageProperties();
+    messageProperties.setDeliveryMode(MessageDeliveryMode.PERSISTENT);
+    messageProperties.setContentType(MessageProperties.CONTENT_TYPE_JSON);
+    messageProperties.setMessageId(event.getEventId());
+    messageProperties.setCorrelationId(event.getCorrelationId());
 
     try {
-      rabbitTemplate.convertAndSend(
+      sender.send(
           properties.getExchange(),
           event.getRoutingKey(),
-          body,
-          message -> {
-            message.getMessageProperties().setDeliveryMode(MessageDeliveryMode.PERSISTENT);
-            message.getMessageProperties().setContentType("application/json");
-            message.getMessageProperties().setMessageId(event.getEventId());
-            message.getMessageProperties().setCorrelationId(event.getCorrelationId());
-            return message;
-          },
-          correlationData);
-
-      CorrelationData.Confirm confirm =
-          correlationData
-              .getFuture()
-              .get(properties.getConfirmTimeout().toMillis(), TimeUnit.MILLISECONDS);
-      if (correlationData.getReturned() != null) {
-        throw new OutboxPublishException(
-            "RabbitMQ returned unroutable event " + event.getEventId());
-      }
-      if (confirm == null || !confirm.isAck()) {
-        throw new OutboxPublishException(
-            "RabbitMQ publisher confirm NACK for " + event.getEventId());
-      }
-    } catch (InterruptedException exception) {
-      Thread.currentThread().interrupt();
-      throw new OutboxPublishException(
-          "Interrupted waiting for confirm of " + event.getEventId(), exception);
-    } catch (ExecutionException | TimeoutException | RuntimeException exception) {
-      if (exception instanceof OutboxPublishException publishException) {
-        throw publishException;
-      }
-      String message =
-          exception instanceof TimeoutException
-              ? "RabbitMQ confirm timed out for " + event.getEventId()
-              : "RabbitMQ publish failed for " + event.getEventId();
-      throw new OutboxPublishException(message, exception);
+          new Message(body.getBytes(StandardCharsets.UTF_8), messageProperties),
+          properties.getConfirmTimeout());
+    } catch (IllegalStateException exception) {
+      throw new OutboxPublishException(exception.getMessage(), exception);
     }
   }
 

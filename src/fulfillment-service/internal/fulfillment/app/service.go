@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"fmt"
+	"log"
 	"strings"
 	"time"
 
@@ -113,30 +114,24 @@ func (s *Service) ProcessEvent(ctx context.Context, event domain.FulfillmentEven
 	if strings.TrimSpace(event.OrderNumber) == "" || len(event.OrderNumber) > domain.MaxOrderNumberLength || len(event.CorrelationID) > domain.MaxCorrelationLength {
 		return fmt.Errorf("%w: invalid event order_number or correlation_id", domain.ErrInvalidInput)
 	}
-	if len(event.Items) == 0 {
-		if err := s.repository.ProcessEvent(ctx, event, domain.OutboxEvent{}); err != nil {
-			return fmt.Errorf("persist fulfillment inbox event: %w", err)
+	var outboxEvent domain.OutboxEvent
+	if len(event.Items) > 0 {
+		fulfillment, err := s.newFulfillment(domain.PrepareInput{
+			OrderNumber:     event.OrderNumber,
+			CorrelationID:   event.CorrelationID,
+			Items:           event.Items,
+			SimulateOutcome: event.SimulateOutcome,
+		})
+		if err != nil {
+			return fmt.Errorf("process fulfillment event: %w", err)
 		}
-		if err := s.DispatchPending(ctx); err != nil {
-			return fmt.Errorf("publish fulfillment result: %w", err)
-		}
-		return nil
+		outboxEvent = domain.OutboxEvent{EventID: s.newID(), OccurredAt: s.now(), Fulfillment: fulfillment}
 	}
-	fulfillment, err := s.newFulfillment(domain.PrepareInput{
-		OrderNumber:     event.OrderNumber,
-		CorrelationID:   event.CorrelationID,
-		Items:           event.Items,
-		SimulateOutcome: event.SimulateOutcome,
-	})
-	if err != nil {
-		return fmt.Errorf("process fulfillment event: %w", err)
-	}
-	outboxEvent := domain.OutboxEvent{EventID: s.newID(), OccurredAt: s.now(), Fulfillment: fulfillment}
 	if err := s.repository.ProcessEvent(ctx, event, outboxEvent); err != nil {
 		return fmt.Errorf("persist fulfillment inbox event: %w", err)
 	}
 	if err := s.DispatchPending(ctx); err != nil {
-		return fmt.Errorf("publish fulfillment result: %w", err)
+		log.Printf("event=outbox.dispatch.deferred eventId=%s cid=%s err=%v", event.EventID, event.CorrelationID, err)
 	}
 	return nil
 }

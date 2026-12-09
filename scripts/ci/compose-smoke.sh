@@ -91,4 +91,13 @@ for attempt in $(seq 1 15); do
 done
 for replica in REPLICA_1 REPLICA_2; do pass "$replica UP (streaming) y en rotación"; done
 
+echo "6) Topología de reintentos RabbitMQ"
+exchanges=$(docker exec rabbitmq rabbitmqctl -q list_exchanges -p "${RABBITMQ_VHOST:-/}" name)
+grep -Fxq sdcc.orders.retry <<< "$exchanges" || fail "falta el exchange sdcc.orders.retry"
+queues=$(docker exec rabbitmq rabbitmqctl -q list_queues -p "${RABBITMQ_VHOST:-/}" name)
+for queue in orders.payment.retry.queue orders.fulfillment.retry.queue orders.saga.events.retry.queue; do
+  grep -Fxq "$queue" <<< "$queues" || fail "falta la cola $queue"
+done
+pass "exchange y tres colas de reintentos disponibles"
+
 echo "Smoke test superado."

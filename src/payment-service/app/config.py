@@ -26,9 +26,14 @@ class Settings:
     force_outcome: str | None
     consumer_enabled: bool
     port: int
+    messaging_max_retries: int = 3
+    retry_exchange: str = "sdcc.orders.retry"
 
     @classmethod
     def from_env(cls) -> "Settings":
+        messaging_max_retries = int(_env("MESSAGING_MAX_RETRIES", "3"))
+        if messaging_max_retries < 0:
+            raise ValueError("MESSAGING_MAX_RETRIES must be >= 0")
         return cls(
             db_url=_env(
                 "PAYMENT_DB_URL",
@@ -45,4 +50,6 @@ class Settings:
             consumer_enabled=_env("PAYMENT_CONSUMER_ENABLED", "true").lower()
             in ("1", "true", "yes"),
             port=int(_env("PORT", "8084")),
+            messaging_max_retries=messaging_max_retries,
+            retry_exchange=_env("MESSAGING_RETRY_EXCHANGE", "sdcc.orders.retry"),
         )

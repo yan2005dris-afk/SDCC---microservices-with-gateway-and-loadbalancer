@@ -98,6 +98,22 @@ func (p *retryPublisher) Publish(_ context.Context, _ domain.OutboxEvent) error 
 	return nil
 }
 
+func TestProcessEventReturnsNilWhenDispatchFailsAfterCommit(t *testing.T) {
+	repository := newTestRepository()
+	publisher := &retryPublisher{}
+	service := app.NewService(repository, publisher)
+	event := domain.FulfillmentEvent{
+		EventID: "request-1", EventType: "order.fulfillment.requested", OrderNumber: "ORD-1",
+		Items: []domain.Item{{ProductCode: "SKU-1", Quantity: 2}},
+	}
+	if err := service.ProcessEvent(context.Background(), event); err != nil {
+		t.Fatal(err)
+	}
+	if !repository.inbox[event.EventID] || len(repository.outbox) != 1 || len(repository.published) != 0 || publisher.attempts != 1 {
+		t.Fatal("expected persisted inbox and pending outbox after one failed dispatch")
+	}
+}
+
 func TestPrepareIsIdempotentAndPublishesOnlyOnce(t *testing.T) {
 	repository := newTestRepository()
 	publisher := &testPublisher{}

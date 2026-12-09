@@ -32,6 +32,15 @@
       "arguments": {}
     },
     {
+      "name": "sdcc.orders.retry",
+      "vhost": "/",
+      "type": "direct",
+      "durable": true,
+      "auto_delete": false,
+      "internal": false,
+      "arguments": {}
+    },
+    {
       "name": "sdcc.orders.dlx",
       "vhost": "/",
       "type": "topic",
@@ -76,6 +85,39 @@
       "auto_delete": false,
       "arguments": {
         "x-dead-letter-exchange": "sdcc.orders.dlx"
+      }
+    },
+    {
+      "name": "orders.payment.retry.queue",
+      "vhost": "/",
+      "durable": true,
+      "auto_delete": false,
+      "arguments": {
+        "x-message-ttl": 5000,
+        "x-dead-letter-exchange": "",
+        "x-dead-letter-routing-key": "orders.payment.queue"
+      }
+    },
+    {
+      "name": "orders.fulfillment.retry.queue",
+      "vhost": "/",
+      "durable": true,
+      "auto_delete": false,
+      "arguments": {
+        "x-message-ttl": 5000,
+        "x-dead-letter-exchange": "",
+        "x-dead-letter-routing-key": "orders.fulfillment.queue"
+      }
+    },
+    {
+      "name": "orders.saga.events.retry.queue",
+      "vhost": "/",
+      "durable": true,
+      "auto_delete": false,
+      "arguments": {
+        "x-message-ttl": 5000,
+        "x-dead-letter-exchange": "",
+        "x-dead-letter-routing-key": "orders.saga.events.queue"
       }
     },
     {
@@ -189,6 +231,30 @@
       "destination": "orders.audit.queue",
       "destination_type": "queue",
       "routing_key": "order.failed.v1",
+      "arguments": {}
+    },
+    {
+      "source": "sdcc.orders.retry",
+      "vhost": "/",
+      "destination": "orders.payment.retry.queue",
+      "destination_type": "queue",
+      "routing_key": "orders.payment.queue",
+      "arguments": {}
+    },
+    {
+      "source": "sdcc.orders.retry",
+      "vhost": "/",
+      "destination": "orders.fulfillment.retry.queue",
+      "destination_type": "queue",
+      "routing_key": "orders.fulfillment.queue",
+      "arguments": {}
+    },
+    {
+      "source": "sdcc.orders.retry",
+      "vhost": "/",
+      "destination": "orders.saga.events.retry.queue",
+      "destination_type": "queue",
+      "routing_key": "orders.saga.events.queue",
       "arguments": {}
     },
     {
