@@ -476,6 +476,22 @@ services:
     networks:
       - sdcc-network
 
+  # ---------------------------------------------------------------------------
+  # FRONTEND: TIENDA REACT (NGINX + PROXY /api → API-GATEWAY)
+  # ---------------------------------------------------------------------------
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: frontend
+    ports:
+      - "${FRONTEND_PORT:-3000}:80"
+    depends_on:
+      - api-gateway
+    restart: unless-stopped
+    networks:
+      - sdcc-network
+
 networks:
   sdcc-network:
     driver: bridge

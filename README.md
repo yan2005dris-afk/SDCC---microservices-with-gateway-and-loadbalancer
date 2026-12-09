@@ -213,6 +213,7 @@ Puertos publicados en el host:
 | fulfillment-service (gRPC) | `9090` |
 | RabbitMQ (AMQP / UI) | `5672` / `15672` |
 | PostgreSQL primario / réplicas | `5435` / `5433` / `5434` |
+| Frontend (tienda React) | `3000` |
 
 ### Paso 4: Verificar contenedores, semillas y replicación
 ```bash
@@ -337,6 +338,9 @@ El healthcheck del contenedor réplica confirma `pg_is_in_recovery()`. El reingr
 - **Reiniciar RabbitMQ:** las colas son durables y el Outbox reenvía los eventos aún no confirmados, así que no se pierden transiciones.
 - **Mensajes en `orders.dlq`:** son fallos no recuperables o agotados. Diagnostica con las cabeceras (`x-last-error`) antes de reencolar; inspecciona con el comando de §4.
 - **`docker compose down`** conserva volúmenes; **`down -v`** los borra y fuerza la reinserción de esquemas y semillas en el próximo arranque.
+
+### Frontend (tienda React)
+La tienda web vive en `frontend/` (React + Vite + TypeScript + Tailwind) y nginx la sirve en `http://localhost:3000`: reenvía `/api` al `api-gateway:8080` dentro de la red de Compose (sin CORS). Cubre catálogo, carrito, checkout, historial de pedidos y el estado de la Saga (`/pedidos/:id`). Para desarrollo local: `cd frontend && npm install && npm run dev` (proxy a `localhost:8080`). Detalles en [frontend/README.md](frontend/README.md).
 
 ### Alternativa: Despliegue en Modo Clúster (Docker Swarm)
 Si deseas desplegar todo el clúster con alta disponibilidad, red overlay y escalado dinámico en **Docker Swarm**, dispones de los archivos listos en `deploy/`:
