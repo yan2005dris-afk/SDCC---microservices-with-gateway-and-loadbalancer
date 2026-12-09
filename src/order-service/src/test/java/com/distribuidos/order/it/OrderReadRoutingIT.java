@@ -11,6 +11,7 @@ import com.distribuidos.order.datasource.health.ReplicaStatus;
 import com.distribuidos.order.dto.OrderResponse;
 import com.distribuidos.order.loadbalancer.InventoryStockClient;
 import com.distribuidos.order.loadbalancer.ReservedStock;
+import com.distribuidos.order.saga.FulfillmentStepClient;
 import com.distribuidos.order.saga.PaymentStepClient;
 import java.math.BigDecimal;
 import java.sql.Connection;
@@ -82,6 +83,7 @@ class OrderReadRoutingIT {
 
   @MockitoBean private InventoryStockClient inventoryStockClient;
   @MockitoBean private PaymentStepClient paymentStepClient;
+  @MockitoBean private FulfillmentStepClient fulfillmentStepClient;
   @Autowired private TestRestTemplate rest;
 
   private static PostgreSQLContainer<?> node() {
@@ -146,6 +148,8 @@ class OrderReadRoutingIT {
         .thenReturn(new ReservedStock("PROD-001", "Laptop", new BigDecimal("1899.99")));
     when(paymentStepClient.authorize(any(), any(), any(), any()))
         .thenReturn(new PaymentStepClient.PaymentResult("PAY-001", "AUTHORIZED"));
+    when(fulfillmentStepClient.prepare(any(), any(), any()))
+        .thenReturn(new FulfillmentStepClient.FulfillmentResult("FUL-001", "READY"));
     HttpHeaders headers = headers("Content-Type", MediaType.APPLICATION_JSON_VALUE);
     // Precio lo fija inventario (ORD-06), no se acepta del cliente.
     String body = "{\"productCode\":\"PROD-001\",\"quantity\":2}";
