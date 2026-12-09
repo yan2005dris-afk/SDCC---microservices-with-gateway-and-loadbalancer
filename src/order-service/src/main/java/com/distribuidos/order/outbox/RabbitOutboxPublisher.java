@@ -2,10 +2,14 @@ package com.distribuidos.order.outbox;
 
 import com.distribuidos.order.messaging.ConfirmedRabbitSender;
 import com.distribuidos.order.model.OutboxEvent;
+import com.distribuidos.order.observability.MdcKeys;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.nio.charset.StandardCharsets;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.slf4j.MDC;
 import org.springframework.amqp.core.Message;
 import org.springframework.amqp.core.MessageDeliveryMode;
 import org.springframework.amqp.core.MessageProperties;
@@ -15,6 +19,7 @@ import org.springframework.stereotype.Component;
 @Component
 public class RabbitOutboxPublisher implements OutboxPublisher {
 
+  private static final Logger log = LoggerFactory.getLogger(RabbitOutboxPublisher.class);
   private static final String PRODUCER = "order-service";
 
   private final ConfirmedRabbitSender sender;
@@ -37,12 +42,19 @@ public class RabbitOutboxPublisher implements OutboxPublisher {
     messageProperties.setMessageId(event.getEventId());
     messageProperties.setCorrelationId(event.getCorrelationId());
 
-    try {
+    try (MDC.MDCCloseable ignored =
+        MDC.putCloseable(MdcKeys.CORRELATION_ID, event.getCorrelationId())) {
       sender.send(
           properties.getExchange(),
           event.getRoutingKey(),
           new Message(body.getBytes(StandardCharsets.UTF_8), messageProperties),
           properties.getConfirmTimeout());
+      log.info(
+          "event=outbox.published eventId={} eventType={} orderNumber={} cid={}",
+          event.getEventId(),
+          event.getEventType(),
+          event.getAggregateId(),
+          event.getCorrelationId());
     } catch (IllegalStateException exception) {
       throw new OutboxPublishException(exception.getMessage(), exception);
     }
