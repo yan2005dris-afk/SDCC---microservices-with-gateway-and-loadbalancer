@@ -1,3 +1,9 @@
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
 services:
   # ---------------------------------------------------------------------------
   # BASE DE DATOS: POSTGRESQL PRIMARY (ESCRITURAS / WAL STREAMING)
@@ -5,6 +11,7 @@ services:
   postgres-primary:
     image: postgres:17
     container_name: postgres-primary
+    logging: *default-logging
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-admin}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-admin_demo_change_me}
@@ -44,6 +51,7 @@ services:
   postgres-replica1:
     image: postgres:17
     container_name: postgres-replica1
+    logging: *default-logging
     user: postgres
     # Ante un error de configuración el script sale con exit 1: se reintenta 5 veces y se detiene
     # (evita un bucle infinito de reinicios). "docker stop" manual se respeta (P06/P08).
@@ -79,6 +87,7 @@ services:
   postgres-replica2:
     image: postgres:17
     container_name: postgres-replica2
+    logging: *default-logging
     user: postgres
     restart: on-failure:5
     environment:
@@ -112,6 +121,7 @@ services:
   rabbitmq:
     image: rabbitmq:3.13-management
     container_name: rabbitmq
+    logging: *default-logging
     ports:
       - "${RABBITMQ_PORT:-5672}:5672"
       - "${RABBITMQ_MGMT_PORT:-15672}:15672"
@@ -141,6 +151,7 @@ services:
       context: ./src
       dockerfile: eureka-server/Dockerfile
     container_name: eureka-server
+    logging: *default-logging
     # Margen para el apagado ordenado (≤20 s) antes de que Docker envíe SIGKILL.
     stop_grace_period: 30s
     ports:
@@ -168,6 +179,7 @@ services:
       context: ./src
       dockerfile: api-gateway/Dockerfile
     container_name: api-gateway
+    logging: *default-logging
     # Margen para el apagado ordenado (≤20 s) antes de que Docker envíe SIGKILL.
     stop_grace_period: 30s
     ports:
@@ -207,6 +219,7 @@ services:
       context: ./src
       dockerfile: order-service/Dockerfile
     container_name: order-service-1
+    logging: *default-logging
     # SIGTERM → DOWN en Eureka (15 s) → drenaje (≤20 s) → cierre. Docker espera antes de SIGKILL.
     stop_grace_period: 45s
     ports:
@@ -264,6 +277,8 @@ services:
         condition: service_healthy
       payment-service:
         condition: service_healthy
+      fulfillment-service:
+        condition: service_healthy
     networks:
       - sdcc-network
 
@@ -275,6 +290,7 @@ services:
       context: ./src
       dockerfile: order-service/Dockerfile
     container_name: order-service-2
+    logging: *default-logging
     # SIGTERM → DOWN en Eureka (15 s) → drenaje (≤20 s) → cierre. Docker espera antes de SIGKILL.
     stop_grace_period: 45s
     ports:
@@ -332,6 +348,8 @@ services:
         condition: service_healthy
       payment-service:
         condition: service_healthy
+      fulfillment-service:
+        condition: service_healthy
     networks:
       - sdcc-network
 
@@ -343,6 +361,7 @@ services:
       context: ./src
       dockerfile: inventory-service/Dockerfile
     container_name: inventory-service
+    logging: *default-logging
     # Margen para el apagado ordenado (≤20 s) antes de que Docker envíe SIGKILL.
     stop_grace_period: 30s
     ports:
@@ -381,7 +400,14 @@ services:
       context: ./src
       dockerfile: fulfillment-service/Dockerfile
     container_name: fulfillment-service
+    logging: *default-logging
     stop_grace_period: 30s
+    healthcheck:
+      test: ["CMD", "/grpc-health-probe", "-addr=:9090"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
     ports:
       - "${FULFILLMENT_GRPC_PORT:-9090}:9090"
     environment:
@@ -415,6 +441,7 @@ services:
       context: ./src/payment-service
       dockerfile: Dockerfile
     container_name: payment-service
+    logging: *default-logging
     stop_grace_period: 30s
     ports:
       - "${PAYMENT_HTTP_PORT:-8084}:8084"
