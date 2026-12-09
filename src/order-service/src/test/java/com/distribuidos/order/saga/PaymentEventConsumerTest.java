@@ -141,6 +141,19 @@ class PaymentEventConsumerTest {
   }
 
   @Test
+  void foreignProducerEvent_acksWithoutInbox() throws Exception {
+    // order-service también publica order.payment.authorized.v1 desde su Outbox.
+    String body =
+        event("evt-order", "order.payment.authorized.v1", "ORD-1", "AUTHORIZED")
+            .replace("\"producer\":\"payment-service\"", "\"producer\":\"order-service\"");
+
+    consumer.onMessage(message(body), channel);
+
+    verifyNoInteractions(inbox);
+    verify(channel).basicAck(DELIVERY_TAG, false);
+  }
+
+  @Test
   void recognizesPaymentEventTypes() {
     assertThat(PaymentEventConsumer.isPaymentEvent("order.payment.authorized.v1")).isTrue();
     assertThat(PaymentEventConsumer.isPaymentEvent("order.payment.rejected")).isTrue();
