@@ -14,48 +14,43 @@ Proyecto práctico de la asignatura **Aplicaciones Distribuidas (SDCC)** enfocad
 El sistema implementa un dominio de comercio electrónico ligero con cuatro servicios de negocio políglotas: `order-service` e `inventory-service` (Java · Spring Boot), `payment-service` (Python · FastAPI) y `fulfillment-service` (Go · gRPC). Cada uno es dueño de su base de datos (**Database-per-Service**). Los servicios Java se descubren vía Eureka; Python y Go se resuelven por los nombres de servicio de Docker Compose (`payment-service`, `fulfillment-service`). El proceso de negocio se coordina con una **Saga orquestada** por `order-service`, apoyada en **RabbitMQ** para eventos asíncronos.
 
 ```text
-                                  [ Cliente HTTP / curl / Bruno ]
-                                                 │
-                                                 ▼ :8080
-                                     ┌───────────────────────┐
-                                     │  Spring Cloud Gateway │ (Correlation ID + Latencia)
-                                     └───────────┬───────────┘
-                                                 │
-                           ┌─────────────────────┴─────────────────────┐
-                           ▼ :8761                                     │
-                 ┌───────────────────┐                                 │
-                 │   Eureka Server   │ <─── Service Registry           │
-                 └───────────────────┘                                 │
-                           │                                           │
-          ┌────────────────┴────────────────┐                          │
-          ▼                                 ▼                          ▼
-┌──────────────────────────┐           ┌──────────────────────────┐       ┌──────────────────────────┐
-│ order-service-1          │           │ order-service-2          │       │ inventory-service        │
-│ host :8081 → ctr :8081   │           │ host :8083 → ctr :8081   │       │ host/ctr :8082           │
-└──────────┬───────────────┘           └──────────┬───────────────┘       └──────────────────────────┘
-           │                                       │                              │
-           └─────────────────┬─────────────────────┘                              │
-                            ▼                                          │
-              ┌───────────────────────────┐                            │
-              │ AbstractRoutingDataSource │                            │
-              └─────────────┬─────────────┘                            │
-                            │                                          │
-            ┌───────────────┼───────────────┐                          │
-    (WRITE / CRITICAL_READ) │               │ (ORDINARY READS - R-R)   │ (ISOLATED WRITE)
-            ▼               ▼               ▼                          ▼
-          ┌─────────────────────────────┐
-          │ postgres-primary            │
-          │ container :5432 / host :5435│
-          │ orders_db + inventory_db    │
-          └──────────────┬──────────────┘
-                         │ WAL streaming
-               ┌─────────┴─────────┐
-               ▼                   ▼
-     ┌────────────────────┐ ┌────────────────────┐
-     │ postgres-replica1  │ │ postgres-replica2  │
-     │ container :5432    │ │ container :5432    │
-     │ host :5433          │ │ host :5434          │
-     └────────────────────┘ └────────────────────┘
+                          [ Cliente HTTP / curl / Bruno ]
+                                         │
+                                         ▼ :8080
+                             ┌───────────────────────┐
+                             │  Spring Cloud Gateway │  (Correlation ID, Circuit Breaker)
+                             └───────────┬───────────┘
+                                         │
+                        ┌────────────────┴────────────────┐
+                        ▼                                 ▼
+                ┌──────────────┐                 ┌────────────────────┐
+                │ eureka-server│                 │ order-service ×2   │
+                │ :8761        │◄── registro ────│ Java · orquestador │
+                └──────────────┘                 └─────────┬──────────┘
+                                                           │ Saga
+              ┌──────────────────┬─────────────────────────┼──────────────────┐
+              │ REST             │ REST                    │ gRPC             │ eventos
+              ▼                  ▼                         ▼                  ▼
+      ┌──────────────┐   ┌────────────────┐        ┌──────────────────┐  ┌──────────────┐
+      │ inventory-   │   │ payment-       │        │ fulfillment-     │  │  RabbitMQ    │
+      │ service      │   │ service (Py)   │        │ service (Go)     │  │ exchange     │
+      │ :8082        │   │ FastAPI :8084  │        │ gRPC :9090       │  │ colas + DLQ  │
+      └──────┬───────┘   └───────┬────────┘        └──────────────────┘  └──────▲───────┘
+             │                   │ publica eventos                             │
+             │                   └─────────────────────────────────────────────┘
+             │                                                                 ▲
+             │                                                     outbox/inbox│
+             ▼                                                                 │
+  ┌───────────────────────────────────────────────────────────────────────────┴──┐
+  │ postgres-primary :5432    orders_db · inventory_db · payments_db · fulfillment_db │
+  └───────────────────────────────────┬──────────────────────────────────────────┘
+                                      │ WAL streaming
+                            ┌─────────┴─────────┐
+                            ▼                   ▼
+                  ┌──────────────────┐ ┌──────────────────┐
+                  │ postgres-replica1│ │ postgres-replica2│
+                  │ host :5433       │ │ host :5434       │
+                  └──────────────────┘ └──────────────────┘
 ```
 
 ### Componentes y Contenedores
