@@ -102,3 +102,5 @@ video-demo/public/*.aac
 
 # Codegraph
 /.codegraph
+# Archify working artifacts
+.archify/
