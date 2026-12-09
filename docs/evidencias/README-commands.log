@@ -1,0 +1,21 @@
+# Verificación de comandos del README (2026-12-08)
+
+Entorno: Docker daemon activo, stack completa levantada.
+
+## Ejecutados y verificados
+- `docker compose config -q` -> OK
+- `docker compose up -d --build --wait` -> EXIT 0; todos los servicios Healthy
+  (postgres-primary/replica1/replica2, rabbitmq, eureka-server, api-gateway,
+   order-service-1/2, inventory-service, fulfillment-service, payment-service)
+- `docker compose ps` -> servicios Up (healthy)
+- `curl -X POST http://localhost:8080/api/orders ...` -> 201 CONFIRMED
+- `curl http://localhost:8080/api/orders/{orderNumber}/saga` -> 200 con status/terminal
+- `sh scripts/e2e/p01-saga-happy-path.sh` -> PASS (ver P01-saga-happy-path.log)
+- `docker compose exec rabbitmq rabbitmqctl list_queues name messages consumers` -> OK
+- `docker compose exec rabbitmq rabbitmqctl list_exchanges name` -> OK
+- `docker compose exec rabbitmq rabbitmqctl list_bindings` -> OK
+- Inspección de DLQ vía management API (`/api/queues/%2F/orders.dlq/get`, ack_requeue_true) -> OK
+- `rabbitmqadmin` -> disponible dentro del contenedor (`/usr/local/bin/rabbitmqadmin`)
+
+## No ejecutados (limitación del entorno)
+- `grpcurl ...` -> `grpcurl` NO está instalado en el host; comandos documentados pero no ejecutados aquí.

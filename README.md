@@ -11,7 +11,7 @@ Proyecto práctico de la asignatura **Aplicaciones Distribuidas (SDCC)** enfocad
 
 ## 1. Arquitectura del Sistema
 
-El sistema implementa un dominio de comercio electrónico ligero compuesto por dos microservicios de negocio (`order-service` e `inventory-service`), desacoplados mediante el patrón **Database-per-Service** y comunicados por nombres lógicos descubiertos dinámicamente en Eureka.
+El sistema implementa un dominio de comercio electrónico ligero con cuatro servicios de negocio políglotas: `order-service` e `inventory-service` (Java · Spring Boot), `payment-service` (Python · FastAPI) y `fulfillment-service` (Go · gRPC). Cada uno es dueño de su base de datos (**Database-per-Service**). Los servicios Java se descubren vía Eureka; Python y Go se resuelven por los nombres de servicio de Docker Compose (`payment-service`, `fulfillment-service`). El proceso de negocio se coordina con una **Saga orquestada** por `order-service`, apoyada en **RabbitMQ** para eventos asíncronos.
 
 ```text
                                   [ Cliente HTTP / curl / Bruno ]
@@ -67,11 +67,50 @@ El sistema implementa un dominio de comercio electrónico ligero compuesto por d
 | **Order Service (Instancia 1)** | `order-service-1` | `8081` (`8081`) | Transaccional, enrutamiento `AbstractRoutingDataSource`. |
 | **Order Service (Instancia 2)** | `order-service-2` | `8083` (`8081`) | Instancia balanceada; el ID Eureka `order-service-2:8083` es un identificador, no el puerto del contenedor. |
 | **Inventory Service** | `inventory-service` | `8082` (`8082`) | Catálogo paginado de productos, reserva de stock atómica y reposición de stock. |
+| **Fulfillment Service** | `fulfillment-service` | `9090` (`9090`) | Servicio Go con gRPC (`PrepareOrder`, `GetPreparationStatus`) y `fulfillment_db`. |
+| **Payment Service** | `payment-service` | `8084` (`8084`) | Servicio Python (FastAPI): REST de pagos, consumidor/productor RabbitMQ y `payments_db`. |
+| **RabbitMQ** | `rabbitmq` | `5672` / `15672` | Broker de eventos (exchange, colas durables, retry y DLQ). |
 | **PostgreSQL Primary** | `postgres-primary` | `5435` (`5432`, configurable con `PG_PRIMARY_PORT`) | Nodo maestro para escrituras y emisión de streaming WAL. |
 | **PostgreSQL Réplica 1** | `postgres-replica1` | `5433` (`5432`) | Réplica física de solo lectura (`hot_standby = on`). |
 | **PostgreSQL Réplica 2** | `postgres-replica2` | `5434` (`5432`) | Réplica física de solo lectura (`hot_standby = on`). |
 
 > **Diagrama Interactivo:** Puedes explorar el diagrama interactivo renderizado con Archify en [docs/architecture/architecture.html](docs/architecture/architecture.html) o el diagrama de persistencia en [docs/architecture/stack-diagram-database.html](docs/architecture/stack-diagram-database.html).
+
+### Ownership de datos y servicios
+
+Cada servicio es autoridad de su propia base de datos; nadie escribe tablas ajenas.
+
+| Servicio | Lenguaje | Puerto | BD propia | Publica | Consume | Expone |
+|---|---|---|---|---|---|---|
+| `order-service` | Java · Spring Boot | `8081` ×2 | `orders_db` | `order.*` (Outbox) | `order.payment.*`, `order.fulfillment.*` | REST `/api/orders`, `/api/orders/{n}/saga` |
+| `payment-service` | Python · FastAPI | `8084` | `payments_db` | `order.payment.authorized/rejected` | `orders.payment.queue` | REST `/api/payments` |
+| `fulfillment-service` | Go | `9090` | `fulfillment_db` | eventos de fulfillment | `orders.fulfillment.queue` | gRPC `PrepareOrder`, `GetPreparationStatus` |
+| `inventory-service` | Java · Spring Boot | `8082` | `inventory_db` | — | REST de órdenes | REST `/api/inventory` |
+| `api-gateway` | Java · Spring Cloud | `8080` | — | — | HTTP | Entrada HTTP |
+| `eureka-server` | Java · Spring Cloud | `8761` | — | — | Registro | Descubrimiento Java |
+
+### Contratos (resumen; el detalle vive en `docs/`)
+
+- **REST:** `POST /api/orders`, `GET /api/orders/{id}`, `GET /api/orders/{orderNumber}/saga`; inventario en `inventory-service`; pagos en `payment-service` (`POST`/`GET /api/payments`). Ver [API_CONTRACT.md](docs/api-contracts/API_CONTRACT.md).
+- **Eventos (RabbitMQ):** exchange `sdcc.orders.events` (topic), exchange de reintentos `sdcc.orders.retry`, DLX `sdcc.orders.dlx`. Colas: `orders.payment.queue`, `orders.fulfillment.queue`, `orders.saga.events.queue`, `orders.audit.queue`, `orders.dlq`. Envelope: `eventId, eventType, eventVersion, occurredAt, correlationId, aggregateId, producer, payload`. Ver [RABBITMQ_TOPOLOGY.md](docs/architecture/RABBITMQ_TOPOLOGY.md).
+- **gRPC:** servicio `sdcc.fulfillment.v1.FulfillmentService` (`PrepareOrder`, `GetPreparationStatus`) definido en [src/proto/fulfillment.proto](src/proto/fulfillment.proto).
+
+### Flujo de la Saga
+
+`order-service` es el orquestador (Saga por orquestación); cada paso lo ejecuta su dueño:
+
+```text
+POST /api/orders  →  order-service (orquestador)
+  1. inventory-service   (REST)  reserva stock
+  2. payment-service     (REST)  autoriza / rechaza el pago
+  3. fulfillment-service (gRPC)  prepara el pedido
+
+  éxito  → Saga COMPLETED · pedido CONFIRMED
+  fallo  → compensación: libera inventario · pedido CANCELLED
+  estado → GET /api/orders/{orderNumber}/saga
+```
+
+Las transiciones se guardan en `orders_db`; los eventos críticos salen por **Transactional Outbox** (publicados por el dispatcher) y los consumidores usan **Inbox** para deduplicar. Diseño completo en [SAGA_DOMAIN_AND_CONTRACTS.md](docs/architecture/SAGA_DOMAIN_AND_CONTRACTS.md).
 
 ### API de Pedidos (vía Gateway `:8080`, sin autenticación)
 
@@ -80,6 +119,7 @@ El sistema implementa un dominio de comercio electrónico ligero compuesto por d
 | `POST /api/orders` | Crea un pedido. Body `{customerName, customerEmail, productCode, quantity}`; el precio lo fija inventario (un `unitPrice` enviado se ignora). Llama a `inventory-service` por nombre lógico para reservar stock. Cabecera opcional `Idempotency-Key`. | `PRIMARY` | `201` creado · `200` si se repite la misma `Idempotency-Key` · `400` sin stock · `422` producto inexistente · `503` inventario no disponible |
 | `GET /api/orders` | Lista pedidos (lectura ordinaria). | Réplica (round-robin) | `200` · `503` si no hay ningún nodo de lectura |
 | `GET /api/orders/{id}` | Detalle de un pedido. Con `X-Consistency: critical` se lee del primario (*read-your-writes*). | Réplica o `PRIMARY` | `200` · `404` si no existe |
+| `GET /api/orders/{orderNumber}/saga` | Estado persistido de la Saga: `status`, `currentStep`, `terminal`, `failureReason`. | `PRIMARY` | `200` · `404` |
 
 Cabeceras de respuesta útiles para las pruebas:
 
@@ -166,6 +206,19 @@ test -e .env || cp .env.example .env
 docker compose up -d --build --wait --wait-timeout 300
 ```
 
+Puertos publicados en el host:
+
+| Servicio | Puerto host |
+|---|---|
+| API Gateway | `8080` |
+| Eureka | `8761` |
+| order-service-1 / 2 | `8081` / `8083` |
+| inventory-service | `8082` |
+| payment-service | `8084` |
+| fulfillment-service (gRPC) | `9090` |
+| RabbitMQ (AMQP / UI) | `5672` / `15672` |
+| PostgreSQL primario / réplicas | `5435` / `5433` / `5434` |
+
 ### Paso 4: Verificar contenedores, semillas y replicación
 ```bash
 docker compose ps
@@ -216,6 +269,64 @@ docker compose logs -f api-gateway
 docker compose logs -f order-service-1
 ```
 
+### Flujo exitoso de saga (P01-saga)
+
+> No confundir con el P01 legado "Descubrimiento Dinámico" de §5.
+
+```bash
+# 1) Crear un pedido con correlación
+curl -i -X POST http://localhost:8080/api/orders \
+  -H 'Content-Type: application/json' -H 'X-Correlation-Id: p01-demo' \
+  -d '{"customerName":"Cliente Demo","customerEmail":"demo@example.invalid","productCode":"PROD-001","quantity":1}'
+
+# 2) Consultar el estado de la Saga (usar el orderNumber devuelto)
+curl -s http://localhost:8080/api/orders/<orderNumber>/saga
+
+# 3) O el script automatizado (crea, sondea, verifica logs y DLQ)
+sh scripts/e2e/p01-saga-happy-path.sh
+```
+
+Salida esperada del script: `PASS  orderNumber=...  cid=...`. La evidencia de una corrida real está en
+[`docs/evidencias/P01-saga-happy-path.log`](docs/evidencias/P01-saga-happy-path.log).
+
+### Seguir un proceso en los logs
+
+```bash
+# Todas las líneas de una operación por su correlationId
+docker compose logs -f --no-color order-service-1 order-service-2 payment-service fulfillment-service | grep "cid=<id>"
+
+# Por evento
+docker compose logs --since 5m | grep "eventId=<id>"
+```
+
+### Comandos RabbitMQ
+
+```bash
+docker compose exec rabbitmq rabbitmqctl list_queues name messages consumers
+docker compose exec rabbitmq rabbitmqctl list_exchanges name
+docker compose exec rabbitmq rabbitmqctl list_bindings
+```
+
+UI de management: `http://localhost:15672` (credenciales de `.env`). El contenedor incluye `rabbitmqadmin`
+(`docker compose exec rabbitmq rabbitmqadmin ...`). Para inspeccionar la DLQ sin borrarla:
+
+```bash
+curl -u "$RABBITMQ_USER:$RABBITMQ_PASSWORD" -H 'content-type: application/json' \
+  -X POST 'http://localhost:15672/api/queues/%2F/orders.dlq/get' \
+  -d '{"count":5,"ackmode":"ack_requeue_true","encoding":"auto"}'
+```
+
+### Comandos gRPC
+
+Requiere [`grpcurl`](https://github.com/fullstorydev/grpcurl) instalado en el host.
+
+```bash
+grpcurl -plaintext localhost:9090 list
+grpcurl -plaintext localhost:9090 describe sdcc.fulfillment.v1.FulfillmentService
+grpcurl -plaintext -d '{"orderNumber":"<n>","correlationId":"cid-1"}' \
+  localhost:9090 sdcc.fulfillment.v1.FulfillmentService/GetPreparationStatus
+```
+
 ### Apagar o recuperar componentes sin borrar datos
 Para detener el stack local y conservar los volúmenes, usa `docker compose stop`. **No uses `docker compose down -v`**. Después de una prueba de fallo, restaura cualquier componente detenido y comprueba su salud antes de continuar:
 ```bash
@@ -224,6 +335,13 @@ docker start postgres-replica1
 docker compose ps
 ```
 El healthcheck del contenedor réplica confirma `pg_is_in_recovery()`. El reingreso al balanceador de `order-service` exige además receptor WAL `streaming`, lag conocido dentro del límite y dos sondeos sanos consecutivos; verifica lecturas con `X-Database-Node` y, en el primario, el estado `streaming` de `pg_stat_replication`.
+
+### Recuperación de servicios y mensajería
+
+- **Parar/arrancar `payment-service` o `fulfillment-service`:** los mensajes pendientes quedan en sus colas durables y se procesan al volver; el pedido puede completarse o reintentarse.
+- **Reiniciar RabbitMQ:** las colas son durables y el Outbox reenvía los eventos aún no confirmados, así que no se pierden transiciones.
+- **Mensajes en `orders.dlq`:** son fallos no recuperables o agotados. Diagnostica con las cabeceras (`x-last-error`) antes de reencolar; inspecciona con el comando de §4.
+- **`docker compose down`** conserva volúmenes; **`down -v`** los borra y fuerza la reinserción de esquemas y semillas en el próximo arranque.
 
 ### Alternativa: Despliegue en Modo Clúster (Docker Swarm)
 Si deseas desplegar todo el clúster con alta disponibilidad, red overlay y escalado dinámico en **Docker Swarm**, dispones de los archivos listos en `deploy/`:
@@ -269,6 +387,10 @@ El proyecto incluye suites listas para ejecutar en [tests/http/api-tests.http](t
 - 📄 [Protocolo Detallado de Pruebas P01-P08](docs/plan/TEST_PLAN_P01_P08.md)
 - 📕 [Informe de pruebas P01-P08 (PDF entregable)](Entregables/pdf/informe.pdf)
 - 📄 [Informe experimental P01-P08 y evidencias](docs/plan/INFORME_P01_P08.md) · [índice de evidencias](docs/evidencias/README.md)
+- 📄 [Contratos y diseño de la Saga](docs/architecture/SAGA_DOMAIN_AND_CONTRACTS.md)
+- 📄 [Topología RabbitMQ (exchange, colas, retry, DLQ)](docs/architecture/RABBITMQ_TOPOLOGY.md)
+- 📄 [Contrato gRPC de fulfillment](src/proto/fulfillment.proto)
+- 📄 [Servicio de pagos Python (README)](src/payment-service/README.md)
 - 🎬 [Guion del video demostrativo](docs/plan/GUION_VIDEO.md)
 
 ---
