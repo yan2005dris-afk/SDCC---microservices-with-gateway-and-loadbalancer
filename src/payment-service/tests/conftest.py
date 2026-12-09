@@ -37,7 +37,7 @@ class InMemoryPaymentRepository:
     def is_processed(self, event_id):
         return event_id in self.inbox
 
-    def mark_processed(self, event_id, event_type, correlation_id):
+    def mark_processed(self, event_id, event_type, correlation_id, occurred_at=None, aggregate_id=None):
         self.inbox.add(event_id)
 
 

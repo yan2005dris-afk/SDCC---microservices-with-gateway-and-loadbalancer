@@ -24,7 +24,11 @@ class PaymentEventPublisher:
             exchange=self._exchange,
             routing_key=routing_key,
             body=serialize(envelope),
-            properties=pika.BasicProperties(content_type="application/json", delivery_mode=2),
+            mandatory=True,
+            properties=pika.BasicProperties(
+                content_type="application/json", delivery_mode=2,
+                message_id=envelope["eventId"], correlation_id=envelope["correlationId"],
+            ),
         )
         logger.info(
             "published eventId=%s routingKey=%s cid=%s",

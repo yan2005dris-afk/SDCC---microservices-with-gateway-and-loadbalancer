@@ -30,6 +30,12 @@ public class InboxProcessedEvent {
   @Column(name = "correlation_id", nullable = false, length = 128)
   private String correlationId;
 
+  @Column(name = "occurred_at")
+  private OffsetDateTime occurredAt;
+
+  @Column(name = "aggregate_id", length = 64)
+  private String aggregateId;
+
   @Column(name = "processed_at", nullable = false, updatable = false)
   private OffsetDateTime processedAt = OffsetDateTime.now(ZoneOffset.UTC);
 
@@ -73,5 +79,21 @@ public class InboxProcessedEvent {
 
   public OffsetDateTime getProcessedAt() {
     return processedAt;
+  }
+
+  public OffsetDateTime getOccurredAt() {
+    return occurredAt;
+  }
+
+  public void setOccurredAt(OffsetDateTime occurredAt) {
+    this.occurredAt = occurredAt;
+  }
+
+  public String getAggregateId() {
+    return aggregateId;
+  }
+
+  public void setAggregateId(String aggregateId) {
+    this.aggregateId = aggregateId;
   }
 }

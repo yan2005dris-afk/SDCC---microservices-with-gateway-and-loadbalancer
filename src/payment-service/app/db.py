@@ -26,8 +26,14 @@ CREATE TABLE IF NOT EXISTS payment_inbox_events (
     event_id      VARCHAR(64) PRIMARY KEY,
     event_type    VARCHAR(100) NOT NULL,
     correlation_id VARCHAR(128) NOT NULL,
+    occurred_at   TIMESTAMPTZ NULL,
+    aggregate_id  VARCHAR(64) NULL,
     processed_at  TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
+
+ALTER TABLE payment_inbox_events
+    ADD COLUMN IF NOT EXISTS occurred_at TIMESTAMPTZ NULL,
+    ADD COLUMN IF NOT EXISTS aggregate_id VARCHAR(64) NULL;
 """
 
 

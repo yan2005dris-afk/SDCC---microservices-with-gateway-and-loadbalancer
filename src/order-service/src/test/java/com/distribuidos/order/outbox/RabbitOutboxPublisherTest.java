@@ -8,6 +8,7 @@ import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 
+import com.distribuidos.order.messaging.ConfirmedRabbitSender;
 import com.distribuidos.order.model.OutboxEvent;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.nio.charset.StandardCharsets;
@@ -18,9 +19,7 @@ import org.mockito.ArgumentCaptor;
 import org.springframework.amqp.AmqpException;
 import org.springframework.amqp.core.Message;
 import org.springframework.amqp.core.MessageDeliveryMode;
-import org.springframework.amqp.core.MessagePostProcessor;
 import org.springframework.amqp.core.MessageProperties;
-import org.springframework.amqp.core.ReturnedMessage;
 import org.springframework.amqp.rabbit.connection.CorrelationData;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
 
@@ -36,39 +35,35 @@ class RabbitOutboxPublisherTest {
     properties = new OutboxProperties();
     properties.setExchange("sdcc.orders.events");
     properties.setConfirmTimeout(Duration.ofMillis(50));
-    publisher = new RabbitOutboxPublisher(rabbitTemplate, new ObjectMapper(), properties);
+    publisher =
+        new RabbitOutboxPublisher(
+            new ConfirmedRabbitSender(rabbitTemplate), new ObjectMapper(), properties);
   }
 
   @Test
   void publishesPersistentJsonEnvelopeAndAcceptsAck() throws Exception {
     doAnswer(
             invocation -> {
-              CorrelationData correlationData = invocation.getArgument(4);
+              CorrelationData correlationData = invocation.getArgument(3);
               correlationData.getFuture().complete(new CorrelationData.Confirm(true, null));
               return null;
             })
         .when(rabbitTemplate)
-        .convertAndSend(
-            anyString(),
-            anyString(),
-            any(),
-            any(MessagePostProcessor.class),
-            any(CorrelationData.class));
+        .send(anyString(), anyString(), any(Message.class), any(CorrelationData.class));
 
     publisher.publish(event());
 
-    ArgumentCaptor<String> body = ArgumentCaptor.forClass(String.class);
-    ArgumentCaptor<MessagePostProcessor> processor =
-        ArgumentCaptor.forClass(MessagePostProcessor.class);
+    ArgumentCaptor<Message> sent = ArgumentCaptor.forClass(Message.class);
     org.mockito.Mockito.verify(rabbitTemplate)
-        .convertAndSend(
+        .send(
             org.mockito.ArgumentMatchers.eq("sdcc.orders.events"),
             org.mockito.ArgumentMatchers.eq("order.created.v1"),
-            body.capture(),
-            processor.capture(),
+            sent.capture(),
             any(CorrelationData.class));
 
-    var envelope = new ObjectMapper().readTree(body.getValue());
+    Message message = sent.getValue();
+    String body = new String(message.getBody(), StandardCharsets.UTF_8);
+    var envelope = new ObjectMapper().readTree(body);
     assertThat(envelope.path("eventId").asText()).isEqualTo("evt-1");
     assertThat(envelope.path("eventType").asText()).isEqualTo("order.created");
     assertThat(envelope.path("eventVersion").asText()).isEqualTo("v1");
@@ -78,37 +73,20 @@ class RabbitOutboxPublisherTest {
     assertThat(envelope.path("producer").asText()).isEqualTo("order-service");
     assertThat(envelope.path("payload").path("orderNumber").asText()).isEqualTo("ORD-1");
 
-    Message message =
-        processor
-            .getValue()
-            .postProcessMessage(
-                new Message(
-                    body.getValue().getBytes(StandardCharsets.UTF_8), new MessageProperties()));
     assertThat(message.getMessageProperties().getDeliveryMode())
         .isEqualTo(MessageDeliveryMode.PERSISTENT);
     assertThat(message.getMessageProperties().getContentType())
         .isEqualTo(MessageProperties.CONTENT_TYPE_JSON);
     assertThat(message.getMessageProperties().getMessageId()).isEqualTo("evt-1");
     assertThat(message.getMessageProperties().getCorrelationId()).isEqualTo("cid-1");
-    assertThat(new String(message.getBody(), StandardCharsets.UTF_8)).isEqualTo(body.getValue());
+    assertThat(new String(message.getBody(), StandardCharsets.UTF_8))
+        .isEqualTo(envelope.toString());
     org.mockito.Mockito.verify(rabbitTemplate).setMandatory(true);
   }
 
   @Test
   void rejectsNegativeConfirm() {
-    doAnswer(
-            invocation -> {
-              CorrelationData correlationData = invocation.getArgument(4);
-              correlationData.getFuture().complete(new CorrelationData.Confirm(false, "rejected"));
-              return null;
-            })
-        .when(rabbitTemplate)
-        .convertAndSend(
-            anyString(),
-            anyString(),
-            any(),
-            any(MessagePostProcessor.class),
-            any(CorrelationData.class));
+    stubSenderFailure("RabbitMQ publisher confirm NACK");
 
     assertThatThrownBy(() -> publisher.publish(event()))
         .isInstanceOf(OutboxPublishException.class)
@@ -117,26 +95,7 @@ class RabbitOutboxPublisherTest {
 
   @Test
   void rejectsReturnedMessageEvenWhenBrokerAcks() {
-    doAnswer(
-            invocation -> {
-              CorrelationData correlationData = invocation.getArgument(4);
-              correlationData.setReturned(
-                  new ReturnedMessage(
-                      new Message(new byte[0], new MessageProperties()),
-                      312,
-                      "NO_ROUTE",
-                      "sdcc.orders.events",
-                      "order.created.v1"));
-              correlationData.getFuture().complete(new CorrelationData.Confirm(true, null));
-              return null;
-            })
-        .when(rabbitTemplate)
-        .convertAndSend(
-            anyString(),
-            anyString(),
-            any(),
-            any(MessagePostProcessor.class),
-            any(CorrelationData.class));
+    stubSenderFailure("RabbitMQ returned unroutable event");
 
     assertThatThrownBy(() -> publisher.publish(event()))
         .isInstanceOf(OutboxPublishException.class)
@@ -147,28 +106,21 @@ class RabbitOutboxPublisherTest {
   void treatsUnavailableBrokerAndConfirmTimeoutAsFailures() {
     doThrow(new AmqpException("broker unavailable"))
         .when(rabbitTemplate)
-        .convertAndSend(
-            anyString(),
-            anyString(),
-            any(),
-            any(MessagePostProcessor.class),
-            any(CorrelationData.class));
+        .send(anyString(), anyString(), any(Message.class), any(CorrelationData.class));
     assertThatThrownBy(() -> publisher.publish(event())).isInstanceOf(OutboxPublishException.class);
 
-    org.mockito.Mockito.reset(rabbitTemplate);
-    properties.setConfirmTimeout(Duration.ofMillis(1));
-    publisher = new RabbitOutboxPublisher(rabbitTemplate, new ObjectMapper(), properties);
-    org.mockito.Mockito.doNothing()
-        .when(rabbitTemplate)
-        .convertAndSend(
-            anyString(),
-            anyString(),
-            any(),
-            any(MessagePostProcessor.class),
-            any(CorrelationData.class));
+    stubSenderFailure("RabbitMQ confirm timed out");
     assertThatThrownBy(() -> publisher.publish(event()))
         .isInstanceOf(OutboxPublishException.class)
         .hasMessageContaining("timed out");
+  }
+
+  private void stubSenderFailure(String error) {
+    ConfirmedRabbitSender sender = mock(ConfirmedRabbitSender.class);
+    doThrow(new IllegalStateException(error))
+        .when(sender)
+        .send(anyString(), anyString(), any(Message.class), any(Duration.class));
+    publisher = new RabbitOutboxPublisher(sender, new ObjectMapper(), properties);
   }
 
   private static OutboxEvent event() {

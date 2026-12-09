@@ -54,5 +54,7 @@ CREATE TABLE IF NOT EXISTS inbox_processed_events (
     event_type VARCHAR(100) NOT NULL,
     consumer_name VARCHAR(80) NOT NULL,
     correlation_id VARCHAR(128) NOT NULL,
+    occurred_at TIMESTAMPTZ NULL,
+    aggregate_id VARCHAR(64) NULL,
     processed_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP
 );

@@ -1,8 +1,10 @@
 from __future__ import annotations
 
+from dataclasses import replace
+
 from app.domain import AUTHORIZED, VOIDED
 from app.messaging.envelope import build_envelope
-from app.messaging.handlers import handle_event
+from app.messaging.handlers import build_payment_outcome_event, handle_event
 
 
 class FakePublisher:
@@ -62,3 +64,23 @@ def test_inventory_reserved_is_ignored(service):
     action = handle_event(_envelope("order.inventory.reserved", {"orderNumber": "ORD-4"}), service, publisher)
     assert action == "ignored"
     assert publisher.events == []
+
+
+def test_outcome_event_id_is_deterministic_per_payment_and_status(service):
+    record = service.authorize("ORD-1", 10, "cid-1")
+    event_id = build_payment_outcome_event(record)["eventId"]
+    assert build_payment_outcome_event(record)["eventId"] == event_id
+    assert build_payment_outcome_event(replace(record, status=VOIDED))["eventId"] != event_id
+    assert build_payment_outcome_event(replace(record, payment_id="different"))["eventId"] != event_id
+
+
+def test_redelivered_payment_requested_republishes_same_event_id(service, repo):
+    publisher = FakePublisher()
+    envelope = _envelope("order.payment.requested", {"orderNumber": "ORD-1", "amount": 10})
+
+    handle_event(envelope, service, publisher)
+    handle_event(envelope, service, publisher)
+
+    assert len(repo.payments) == 1
+    first, second = publisher.events
+    assert first["eventId"] == second["eventId"]

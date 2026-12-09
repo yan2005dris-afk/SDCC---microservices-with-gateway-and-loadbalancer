@@ -47,6 +47,8 @@ type FulfillmentEvent struct {
 	EventID         string
 	EventType       string
 	CorrelationID   string
+	OccurredAt      time.Time
+	AggregateID     string
 	OrderNumber     string
 	Items           []Item
 	SimulateOutcome string

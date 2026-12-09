@@ -76,6 +76,10 @@ logging:
     level: "%5p [cid=%X{correlationId:-} inst=%X{instanceId:-} db=%X{dbNode:-}]"
 
 sdcc:
+  messaging:
+    retry:
+      max-retries: ${MESSAGING_MAX_RETRIES:3}
+      exchange: ${MESSAGING_RETRY_EXCHANGE:sdcc.orders.retry}
   outbox:
     enabled: ${SDCC_OUTBOX_ENABLED:true}
     poll-interval: ${SDCC_OUTBOX_POLL_INTERVAL:1s}

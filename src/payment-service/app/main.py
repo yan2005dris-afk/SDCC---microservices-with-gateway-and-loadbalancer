@@ -23,14 +23,17 @@ def create_app(settings: Settings | None = None, service: PaymentService | None 
     provided_service = service is not None
 
     if service is None:
+        import psycopg
+
         from .db import connect, ensure_schema
         from .repository import PostgresPaymentRepository
 
         connection = connect(settings)
         ensure_schema(connection)
-        repository = PostgresPaymentRepository(connection)
+        repository = PostgresPaymentRepository(
+            connection, reconnect=lambda: psycopg.connect(settings.db_url)
+        )
         service = PaymentService(repository, settings.force_outcome)
-        app.state.connection = connection
         app.state.repository = repository
 
     app.state.service = service

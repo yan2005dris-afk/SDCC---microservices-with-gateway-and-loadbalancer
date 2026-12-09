@@ -82,6 +82,8 @@ CREATE TABLE IF NOT EXISTS inbox_processed_events (
     event_type VARCHAR(100) NOT NULL,
     consumer_name VARCHAR(80) NOT NULL,
     correlation_id VARCHAR(128) NOT NULL,
+    occurred_at TIMESTAMPTZ NULL,
+    aggregate_id VARCHAR(64) NULL,
     processed_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
@@ -149,6 +151,10 @@ CREATE TABLE IF NOT EXISTS fulfillment_inbox_events (
     correlation_id VARCHAR(128) NOT NULL,
     processed_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
+
+ALTER TABLE fulfillment_inbox_events
+    ADD COLUMN IF NOT EXISTS occurred_at TIMESTAMPTZ NULL,
+    ADD COLUMN IF NOT EXISTS aggregate_id VARCHAR(64) NULL;
 
 CREATE TABLE IF NOT EXISTS fulfillment_outbox_events (
     event_id VARCHAR(64) PRIMARY KEY,

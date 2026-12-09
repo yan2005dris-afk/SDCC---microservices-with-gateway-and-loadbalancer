@@ -95,10 +95,18 @@ class SagaPersistenceServiceTest {
     InboxProcessedEventRepository inboxRepo = mock(InboxProcessedEventRepository.class);
     PlatformTransactionManager txManager = mock(PlatformTransactionManager.class);
     when(txManager.getTransaction(any())).thenReturn(new SimpleTransactionStatus());
-    when(inboxRepo.existsByEventId("evt-race")).thenReturn(false);
+    // First check (inside the tx) misses; the re-check after the unique violation
+    // sees the winner's committed row. The constraint name is deliberately a
+    // Hibernate-style generated one: duplicate detection must not depend on it.
+    when(inboxRepo.existsByEventId("evt-race")).thenReturn(false, true);
     when(inboxRepo.saveAndFlush(any(InboxProcessedEvent.class)))
         .thenThrow(
-            new DataIntegrityViolationException("duplicate key value violates unique constraint"));
+            new DataIntegrityViolationException(
+                "duplicate key value violates unique constraint",
+                new org.hibernate.exception.ConstraintViolationException(
+                    "duplicate event ID",
+                    new java.sql.SQLException("duplicate", "23505"),
+                    "UKx7f9processedEventId")));
 
     IdempotentInboxService inboxService = new IdempotentInboxService(inboxRepo, txManager);
     Runnable action = mock(Runnable.class);
