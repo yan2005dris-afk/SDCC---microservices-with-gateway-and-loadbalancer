@@ -85,6 +85,27 @@ video-demo/
 
 ---
 
+## Intros del video event-driven (4 integrantes · 5 seg c/u)
+
+Siguen el orden y los temas de `docs/plan/GUION_VIDEO_EVENT_DRIVEN_4_INTEGRANTES.md`:
+
+| Composición | Tramo | Tema |
+|---|---|---|
+| `IntroTramo1` | Integrante 1 | Arquitectura y Flujo Exitoso (P01) |
+| `IntroTramo2` | Integrante 2 | Python, RabbitMQ y Compensación (P07, P02–P03) |
+| `IntroTramo3` | Integrante 3 | Go, gRPC y Pact V4 (P09, P10) |
+| `IntroTramo4` | Integrante 4 | Outbox, Idempotencia y DLQ (P08, P04/P06) |
+| `IntrosEventDriven` | Las 4 seguidas | Render combinado de 20 s |
+
+```bash
+npm run build:intros-event-driven   # las 4 intros juntas
+npm run build:intro-tramo1         # intro individual
+```
+
+El nombre del integrante es opcional: se define en `member` dentro de `EVENT_INTROS` (`src/MemberIntro.tsx`) cuando el equipo asigne los tramos.
+
+---
+
 ## Personalizar
 
 ### Cambiar colores
