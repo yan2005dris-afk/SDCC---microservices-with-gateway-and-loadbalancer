@@ -1,0 +1,77 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "fulfillment-service (Go) — gRPC · Hexagonal · Pact V4 · P09/P10",
+    "output": "fulfillment-grpc-architecture.html",
+    "quality_profile": "showcase"
+  },
+  "components": [
+    { "id": "client", "type": "external", "label": "gRPC Client / Test", "sublabel": "grpcurl · grpcui · Health", "pos": [30, 100], "size": [150, 60] },
+    { "id": "pact", "type": "external", "label": "Pact V4 Tests", "sublabel": "Eventos completed.v1 / failed.v1", "pos": [30, 300], "size": [150, 64] },
+    { "id": "order-svc", "type": "backend", "label": "Order Service (Java)", "sublabel": "Saga · cliente gRPC (integración pendiente)", "pos": [200, 120], "size": [180, 72], "tag": "Ordena y compensa" },
+    { "id": "grpc-adapter", "type": "backend", "label": "Adaptador gRPC (entrada)", "sublabel": "PrepareOrder · GetStatus · Health · Reflection", "pos": [500, 120], "size": [200, 72], "tag": "HTTP/2 + Protobuf" },
+    { "id": "app-svc", "type": "backend", "label": "app.Service", "sublabel": "Idempotencia por orderNumber", "pos": [830, 120], "size": [180, 64], "tag": "Caso de uso" },
+    { "id": "domain", "type": "backend", "label": "Domain", "sublabel": "Fulfillment · reglas · errores", "pos": [830, 260], "size": [180, 60], "tag": "Núcleo puro" },
+    { "id": "pg-adapter", "type": "database", "label": "Adaptador PostgreSQL", "sublabel": "Repositorio SQL (salida)", "pos": [500, 260], "size": [200, 60] },
+    { "id": "mq-adapter", "type": "messagebus", "label": "Adaptador RabbitMQ", "sublabel": "Publisher + Consumer + Outbox Dispatcher", "pos": [500, 380], "size": [200, 64] },
+    { "id": "fulfillment-db", "type": "database", "label": "fulfillment_db", "sublabel": "fulfillments · inbox · outbox", "pos": [1090, 260], "size": [200, 72], "tag": "PostgreSQL Primary :5432" },
+    { "id": "rabbitmq", "type": "messagebus", "label": "RabbitMQ Broker", "sublabel": "sdcc.orders.events · orders.fulfillment.queue", "pos": [1090, 380], "size": [200, 68], "tag": "Topic durable · DLQ" }
+  ],
+  "boundaries": [
+    { "kind": "region", "label": "Docker Compose Network (sdcc-network · DNS interno)", "wraps": ["order-svc", "grpc-adapter", "app-svc", "domain", "pg-adapter", "mq-adapter", "fulfillment-db", "rabbitmq"] },
+    { "kind": "security-group", "label": "fulfillment-service (Go) · Arquitectura Hexagonal", "wraps": ["grpc-adapter", "app-svc", "domain", "pg-adapter", "mq-adapter"] },
+    { "kind": "security-group", "label": "Persistencia propia (Database-per-Service)", "wraps": ["fulfillment-db"] }
+  ],
+  "connections": [
+    { "id": "ord-grpc", "from": "order-svc", "to": "grpc-adapter", "label": "gRPC · fulfillment.proto", "labelAt": [465, 70], "variant": "emphasis" },
+    { "id": "cli-grpc", "from": "client", "to": "grpc-adapter", "label": "reflection · health", "variant": "dashed" },
+    { "id": "grpc-app", "from": "grpc-adapter", "to": "app-svc", "label": "proto → dominio" },
+    { "id": "app-domain", "from": "app-svc", "to": "domain", "label": "reglas" },
+    { "id": "app-pg", "from": "app-svc", "to": "pg-adapter", "label": "guardar tx" },
+    { "id": "pg-db", "from": "pg-adapter", "to": "fulfillment-db", "label": "SQL: misma transacción local", "variant": "emphasis" },
+    { "id": "app-mq", "from": "app-svc", "to": "mq-adapter", "label": "outbox" },
+    { "id": "mq-broker", "from": "mq-adapter", "to": "rabbitmq", "label": "publisher confirms · completed/failed.v1", "variant": "emphasis" },
+    { "id": "broker-ord", "from": "rabbitmq", "to": "order-svc", "label": "evento asíncrono (Saga)", "variant": "dashed" },
+    { "id": "pact-ord", "from": "pact", "to": "order-svc", "label": "contrato", "variant": "dashed" },
+    { "id": "pact-ful", "from": "pact", "to": "mq-adapter", "label": "verifica envelope", "variant": "dashed" }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "El contrato manda",
+      "items": [
+        "fulfillment.proto: package sdcc.fulfillment.v1, 2 RPCs unarios y enum con 0 = UNSPECIFIED",
+        "Los números de campo son la identidad en el cable: nunca se reutilizan",
+        "Opciones go_package y java_package generan stubs nativos en Go y Java"
+      ]
+    },
+    {
+      "dot": "emerald",
+      "title": "P09: idempotencia y transacción",
+      "items": [
+        "PrepareOrder repetido devuelve el mismo fulfillmentId y el mismo updatedAt",
+        "GetPreparationStatus reconcilia tras un timeout",
+        "fulfillment + evento de salida se escriben en la misma transacción local"
+      ]
+    },
+    {
+      "dot": "amber",
+      "title": "P10: caída sin falso éxito",
+      "items": [
+        "Servicio detenido: la llamada falla con Unavailable (o DeadlineExceeded si se cuelga)",
+        "Tras docker compose start, Health.Check confirma SERVING",
+        "PrepareOrder vuelve a READY; si la respuesta se perdió, GetPreparationStatus reconcilia"
+      ]
+    },
+    {
+      "dot": "violet",
+      "title": "Estado real de la integración",
+      "items": [
+        "El servidor Go y el contrato ya existen y se prueban con grpcurl",
+        "En order-service, DefaultFulfillmentStepClient todavía es un stub (sin dependencias gRPC en el pom)",
+        "La conexión Java → Go es el paso pendiente; los eventos ya están cubiertos con Pact V4"
+      ]
+    }
+  ]
+}
