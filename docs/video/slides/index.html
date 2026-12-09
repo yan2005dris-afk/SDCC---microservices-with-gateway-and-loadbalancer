@@ -1,0 +1,364 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Servicio de Python: payments</title>
+<style>
+  :root {
+    --bg: #070b14;
+    --bg2: #0d1424;
+    --fg: #e8eefc;
+    --muted: #8fa1c4;
+    --accent: #34d399;
+    --accent2: #60a5fa;
+    --warn: #fbbf24;
+    --card: rgba(255, 255, 255, 0.04);
+    --line: rgba(255, 255, 255, 0.10);
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    background: radial-gradient(1200px 700px at 15% -10%, #12324a 0%, transparent 60%),
+                radial-gradient(900px 600px at 110% 110%, #1b2a1f 0%, transparent 55%),
+                var(--bg);
+    color: var(--fg);
+    font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    overflow: hidden;
+  }
+  .deck { position: fixed; inset: 0 0 84px 0; }
+  .slide {
+    position: absolute; inset: 0;
+    display: none;
+    flex-direction: column;
+    justify-content: center;
+    padding: 5vh 7vw;
+    animation: fade .35s ease;
+  }
+  .slide.active { display: flex; }
+  @keyframes fade { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+  .kicker { color: var(--accent); font: 600 .82rem/1 var(--mono); letter-spacing: .14em; text-transform: uppercase; margin-bottom: 14px; }
+  h1 { font-size: clamp(2rem, 5vw, 4rem); line-height: 1.03; margin: 0 0 18px; letter-spacing: -0.02em; }
+  h2 { font-size: clamp(1.5rem, 3vw, 2.5rem); margin: 0 0 26px; letter-spacing: -0.01em; }
+  h2 .accent { color: var(--accent); }
+  p, li { color: var(--muted); font-size: clamp(1rem, 1.5vw, 1.25rem); line-height: 1.5; }
+  strong { color: var(--fg); }
+  .lead { color: var(--fg); font-size: clamp(1.1rem, 2vw, 1.5rem); max-width: 60ch; }
+  .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 34px; align-items: center; }
+  .card {
+    background: var(--card); border: 1px solid var(--line); border-radius: 18px;
+    padding: 22px 24px; backdrop-filter: blur(6px);
+  }
+  ul { margin: 0; padding-left: 1.1em; }
+  li { margin: .45em 0; }
+  code { font-family: var(--mono); color: #bfe9ff; font-size: .92em; }
+  pre {
+    position: relative; background: #060a12; border: 1px solid var(--line);
+    border-radius: 14px; padding: 16px 18px; overflow: auto;
+    font-family: var(--mono); font-size: clamp(.72rem, 1.05vw, .9rem); line-height: 1.45;
+    color: #cfe3ff; margin: 0;
+  }
+  pre .c { color: #5b7291; }
+  .copy {
+    position: absolute; top: 8px; right: 8px; background: #18233a; color: var(--muted);
+    border: 1px solid var(--line); border-radius: 8px; font: 600 .7rem var(--mono);
+    padding: 5px 9px; cursor: pointer;
+  }
+  .copy:hover { color: var(--fg); border-color: var(--accent); }
+  table { width: 100%; border-collapse: collapse; font-size: clamp(.85rem, 1.3vw, 1.05rem); }
+  th, td { text-align: left; padding: 11px 12px; border-bottom: 1px solid var(--line); }
+  th { color: var(--muted); font-weight: 600; font-size: .8em; text-transform: uppercase; letter-spacing: .08em; }
+  td code, th code { color: #bfe9ff; }
+  .pill { display: inline-block; padding: 3px 10px; border-radius: 999px; font: 600 .72rem var(--mono); }
+  .ok { color: #0b0f14; background: var(--accent); }
+  .bad { color: #0b0f14; background: var(--warn); }
+  .flow { width: 100%; height: auto; }
+  .embed { width: 100%; height: 68vh; border: 1px solid var(--line); border-radius: 18px; background: #05070d; }
+  .grid3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+  .metric { text-align: center; }
+  .metric .n { font-size: clamp(1.6rem, 3vw, 2.4rem); font-weight: 700; color: var(--accent); }
+  .metric .l { color: var(--muted); font: 600 .75rem var(--mono); text-transform: uppercase; letter-spacing: .08em; }
+
+  /* controls */
+  .controls {
+    position: fixed; left: 0; right: 0; bottom: 0; height: 84px;
+    display: flex; align-items: center; gap: 18px; padding: 0 7vw;
+    border-top: 1px solid var(--line);
+    background: linear-gradient(180deg, rgba(7,11,20,.2), rgba(7,11,20,.85));
+    backdrop-filter: blur(8px);
+  }
+  .controls button {
+    background: #131d31; color: var(--fg); border: 1px solid var(--line);
+    border-radius: 10px; padding: 9px 14px; cursor: pointer; font-size: 1rem;
+  }
+  .controls button:hover { border-color: var(--accent); }
+  .dots { display: flex; gap: 8px; margin-left: 8px; }
+  .dot { width: 9px; height: 9px; border-radius: 50%; background: #2a3854; cursor: pointer; border: 0; padding: 0; }
+  .dot.active { background: var(--accent); transform: scale(1.25); }
+  .counter { margin-left: auto; color: var(--muted); font: 600 .85rem var(--mono); }
+  .notes {
+    position: fixed; left: 0; right: 0; bottom: 84px; max-height: 30vh; overflow: auto;
+    padding: 14px 7vw; background: rgba(6,10,18,.95); border-top: 1px solid var(--line);
+    color: var(--muted); font-size: .95rem; display: none;
+  }
+  .notes.show { display: block; }
+  .notes b { color: var(--accent); }
+  @media (max-width: 820px) {
+    .cols, .grid3 { grid-template-columns: 1fr; }
+    .slide { padding: 4vh 6vw; }
+  }
+</style>
+</head>
+<body>
+
+<main class="deck" id="deck">
+
+  <!-- 1 -->
+  <section class="slide active"
+    data-notes="<b>0:00–0:10.</b> Saludo e intro: soy el responsable del servicio de pagos en Python.">
+    <div class="kicker">Aplicaciones Distribuidas · Reto Integrador</div>
+    <h1>Servicio de Python:<br><span style="color:var(--accent)">payments</span></h1>
+    <p class="lead">FastAPI · PostgreSQL · RabbitMQ · interoperabilidad Java ⇄ Python</p>
+    <p style="margin-top:26px">[Integrante] · [Grupo]</p>
+  </section>
+
+  <!-- 2 -->
+  <section class="slide"
+    data-notes="<b>0:10–0:30.</b> Es el servicio B de la arquitectura políglota. Dueño de payments_db: nadie más escribe sus tablas. Participa por REST y por mensajería.">
+    <div class="kicker">Arquitectura</div>
+    <h2>Dónde encaja <span class="accent">payment-service</span></h2>
+    <div class="cols">
+      <div>
+        <ul>
+          <li>Servicio <strong>B</strong> de la arquitectura políglota: <strong>Python · FastAPI</strong>.</li>
+          <li><strong>Dueño de sus datos:</strong> <code>payments_db</code> (PostgreSQL).</li>
+          <li>Expone <strong>REST</strong> que consume Java.</li>
+          <li>Consumidor y productor en <strong>RabbitMQ</strong>.</li>
+        </ul>
+      </div>
+      <div>
+        <svg class="flow" viewBox="0 0 520 340" role="img" aria-label="Diagrama de arquitectura">
+          <defs>
+            <marker id="ar" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto">
+              <path d="M0,0 L8,3 L0,6 Z" fill="#6b7fa6"/>
+            </marker>
+          </defs>
+          <g font-family="ui-monospace, monospace" font-size="12" fill="#e8eefc">
+            <rect x="170" y="10" width="180" height="44" rx="10" fill="#122036" stroke="#2a3d5f"/>
+            <text x="260" y="38" text-anchor="middle">API Gateway</text>
+
+            <rect x="170" y="92" width="180" height="44" rx="10" fill="#122036" stroke="#2a3d5f"/>
+            <text x="260" y="120" text-anchor="middle">order-service · Java</text>
+
+            <rect x="170" y="182" width="180" height="52" rx="10" fill="#0f2a22" stroke="#34d399"/>
+            <text x="260" y="205" text-anchor="middle" fill="#34d399">payment-service · Python</text>
+            <text x="260" y="223" text-anchor="middle" fill="#8fa1c4" font-size="11">FastAPI · :8084</text>
+
+            <rect x="20" y="260" width="150" height="48" rx="10" fill="#122036" stroke="#2a3d5f"/>
+            <text x="95" y="284" text-anchor="middle">payments_db</text>
+            <text x="95" y="300" text-anchor="middle" fill="#8fa1c4" font-size="11">PostgreSQL</text>
+
+            <rect x="350" y="260" width="150" height="48" rx="10" fill="#122036" stroke="#2a3d5f"/>
+            <text x="425" y="284" text-anchor="middle">RabbitMQ</text>
+            <text x="425" y="300" text-anchor="middle" fill="#8fa1c4" font-size="11">colas + DLQ</text>
+
+            <line x1="260" y1="54" x2="260" y2="92" stroke="#6b7fa6" marker-end="url(#ar)"/>
+            <text x="270" y="78" fill="#8fa1c4" font-size="11">HTTP</text>
+            <line x1="260" y1="136" x2="260" y2="182" stroke="#34d399" marker-end="url(#ar)"/>
+            <text x="270" y="164" fill="#34d399" font-size="11">REST</text>
+            <line x1="195" y1="234" x2="120" y2="260" stroke="#6b7fa6" marker-end="url(#ar)"/>
+            <line x1="330" y1="234" x2="400" y2="260" stroke="#6b7fa6" marker-end="url(#ar)"/>
+            <text x="300" y="252" fill="#8fa1c4" font-size="11">eventos</text>
+          </g>
+        </svg>
+      </div>
+    </div>
+  </section>
+
+  <!-- 2b: diagrama interactivo generado con archify -->
+  <section class="slide"
+    data-notes="<b>Diagrama interactivo.</b> Generado con archify: se puede hacer zoom, mover y cambiar de tema. Muestra REST Java→Python, eventos por RabbitMQ y la base propia del servicio.">
+    <div class="kicker">Arquitectura interactiva</div>
+    <h2>Diagrama explorable <span class="accent">(archify)</span></h2>
+    <iframe class="embed" src="diagrams/payment-architecture.html" title="Diagrama de arquitectura interactivo de payment-service"></iframe>
+  </section>
+
+  <!-- 3 -->
+  <section class="slide"
+    data-notes="<b>0:30–0:50.</b> Java llama por REST al llegar el paso de pago. 200 autorizado, 402 rechazado. GET consulta. El correlationId viene del Gateway.">
+    <div class="kicker">Comunicación síncrona</div>
+    <h2>REST: Java <span class="accent">→</span> Python</h2>
+    <table>
+      <tr><th>Método</th><th>Ruta</th><th>Resultado</th></tr>
+      <tr><td><code>POST</code></td><td><code>/api/payments</code></td><td><span class="pill ok">200</span> autorizado &nbsp; <span class="pill bad">402</span> rechazado</td></tr>
+      <tr><td><code>GET</code></td><td><code>/api/payments/{orderNumber}</code></td><td><code>200</code> / <code>404</code></td></tr>
+    </table>
+    <p style="margin-top:22px">Headers: <code>X-Correlation-Id</code> · <code>Idempotency-Key: &lt;orderNumber&gt;</code></p>
+    <p>El <code>correlationId</code> viaja <strong>Gateway → Java → Python</strong> y aparece en los logs de los tres.</p>
+  </section>
+
+  <!-- 4 -->
+  <section class="slide"
+    data-notes="<b>0:50–1:10.</b> Consume orders.payment.queue. Publica authorized/rejected. ACK manual tras persistir. DLQ ante fallo no recuperable.">
+    <div class="kicker">Comunicación asíncrona</div>
+    <h2>RabbitMQ: <span class="accent">consumidor</span> y <span class="accent">productor</span></h2>
+    <div class="cols">
+      <div>
+        <ul>
+          <li><strong>Consume</strong> <code>orders.payment.queue</code>
+            <ul><li><code>order.payment.requested</code></li><li><code>order.inventory.reserved</code></li><li><code>order.compensation.requested</code></li></ul>
+          </li>
+          <li><strong>Publica</strong> en <code>sdcc.orders.events</code>
+            <ul><li><code>order.payment.authorized.v1</code></li><li><code>order.payment.rejected.v1</code></li></ul>
+          </li>
+        </ul>
+      </div>
+      <div><div class="card">
+        <ul>
+          <li><strong>ACK manual</strong> solo tras persistir el efecto.</li>
+          <li>Fallo no recuperable → <strong>DLQ</strong>, sin bucle de reencolado.</li>
+          <li>Envelope con <code>eventId</code>, <code>eventType</code>, <code>correlationId</code>, <code>aggregateId</code>, <code>payload</code>.</li>
+        </ul>
+      </div></div>
+    </div>
+  </section>
+
+  <!-- 5 -->
+  <section class="slide"
+    data-notes="<b>1:10–1:30.</b> Demo: repetición con la misma clave devuelve el mismo paymentId. Consultamos la BD.">
+    <div class="kicker">Demo</div>
+    <h2>Idempotencia y <span class="accent">persistencia</span></h2>
+    <div class="grid3" style="margin-bottom:22px">
+      <div class="metric"><div class="n">UNIQUE</div><div class="l">payments.order_number</div></div>
+      <div class="metric"><div class="n">UNIQUE</div><div class="l">inbox.event_id</div></div>
+      <div class="metric"><div class="n">1×</div><div class="l">efecto por evento</div></div>
+    </div>
+    <pre><button class="copy">copiar</button><span class="c"># mismo Idempotency-Key → mismo paymentId</span>
+curl -s -X POST http://localhost:8084/api/payments \
+  -H 'Content-Type: application/json' -H 'Idempotency-Key: ORD-VIDEO-1' \
+  -d '{"orderNumber":"ORD-VIDEO-1","amount":1899.99,"currency":"USD"}'
+
+docker exec postgres-primary psql -U admin -d payments_db \
+  -c "select order_number, status from payments;"</pre>
+  </section>
+
+  <!-- 6 -->
+  <section class="slide"
+    data-notes="<b>1:30–1:50.</b> Publicamos un evento de muestra y vemos en logs el mismo cid al consumir y al publicar.">
+    <div class="kicker">Demo RabbitMQ</div>
+    <h2>Evento de muestra <span class="accent">→ log</span></h2>
+    <pre style="margin-bottom:18px"><button class="copy">copiar</button>./scripts/payment/publish-sample-event.sh order.payment.requested.v1 ORD-VIDEO-EVT
+docker compose logs --tail=15 payment-service</pre>
+    <pre><button class="copy">copiar</button><span class="c"># salida esperada</span>
+INFO payment-service.consumer  event=order.payment.requested order=ORD-VIDEO-EVT action=authorized cid=cid-ORD-VIDEO-EVT
+INFO payment-service.publisher published eventId=... routingKey=order.payment.authorized.v1 cid=cid-ORD-VIDEO-EVT</pre>
+  </section>
+
+  <!-- 7 -->
+  <section class="slide"
+    data-notes="<b>1:50–2:00.</b> Tabla de evidencias y cierre.">
+    <div class="kicker">Evidencias</div>
+    <h2>Qué demuestra este bloque</h2>
+    <table>
+      <tr><th>Prueba</th><th>Evidencia</th></tr>
+      <tr><td>P01 flujo exitoso</td><td>pedido <code>CONFIRMED</code> + pago <code>AUTHORIZED</code></td></tr>
+      <tr><td>P04 entrega duplicada</td><td>misma clave / <code>eventId</code> no duplica</td></tr>
+      <tr><td>P06 no procesable</td><td>NACK sin requeue → DLQ</td></tr>
+      <tr><td>Consumidor Python</td><td><code>orders.payment.queue</code> procesando evento</td></tr>
+      <tr><td>Productor Python</td><td><code>order.payment.authorized.v1</code> publicado</td></tr>
+    </table>
+  </section>
+
+  <!-- 8 -->
+  <section class="slide"
+    data-notes="<b>Cierre.</b> Límites honestos y paso al siguiente integrante.">
+    <div class="kicker">Cierre</div>
+    <h2>Límites y <span class="accent">garantías</span></h2>
+    <div class="cols">
+      <div class="card">
+        <h3 style="margin-top:0;color:var(--accent)">Garantías</h3>
+        <ul>
+          <li>Idempotencia por pedido y por evento.</li>
+          <li>ACK manual tras persistir.</li>
+          <li>Colas durables + mensajes persistentes.</li>
+        </ul>
+      </div>
+      <div class="card">
+        <h3 style="margin-top:0;color:var(--warn)">Límites honestos</h3>
+        <ul>
+          <li>La Saga es síncrona por REST; los eventos de pago son de observabilidad/reconciliación.</li>
+          <li>Si RabbitMQ cae, el mensaje queda en la cola durable y se procesa al volver.</li>
+        </ul>
+      </div>
+    </div>
+    <p style="margin-top:26px;font-size:1.3rem;color:var(--fg)">Gracias.</p>
+  </section>
+
+</main>
+
+<div class="notes" id="notes"></div>
+
+<div class="controls">
+  <button id="prev" aria-label="anterior">‹</button>
+  <button id="next" aria-label="siguiente">›</button>
+  <div class="dots" id="dots"></div>
+  <button id="notesToggle">Notas (N)</button>
+  <span class="counter" id="counter">1 / 8</span>
+</div>
+
+<script>
+  const slides = [...document.querySelectorAll('.slide')];
+  const dots = document.getElementById('dots');
+  const counter = document.getElementById('counter');
+  const notes = document.getElementById('notes');
+  let current = 0;
+
+  slides.forEach((_, i) => {
+    const dot = document.createElement('button');
+    dot.className = 'dot' + (i === 0 ? ' active' : '');
+    dot.setAttribute('aria-label', 'slide ' + (i + 1));
+    dot.addEventListener('click', () => go(i));
+    dots.appendChild(dot);
+  });
+
+  function go(index) {
+    current = Math.max(0, Math.min(slides.length - 1, index));
+    slides.forEach((s, i) => s.classList.toggle('active', i === current));
+    [...dots.children].forEach((d, i) => d.classList.toggle('active', i === current));
+    counter.textContent = (current + 1) + ' / ' + slides.length;
+    notes.innerHTML = slides[current].dataset.notes || '';
+  }
+
+  function toggleNotes() {
+    if (notes.classList.contains('show')) { notes.classList.remove('show'); }
+    else if (notes.innerHTML.trim()) { notes.classList.add('show'); }
+  }
+
+  document.getElementById('prev').addEventListener('click', () => go(current - 1));
+  document.getElementById('next').addEventListener('click', () => go(current + 1));
+  document.getElementById('notesToggle').addEventListener('click', toggleNotes);
+  document.addEventListener('keydown', (e) => {
+    if (['ArrowRight', 'PageDown', ' '].includes(e.key)) { e.preventDefault(); go(current + 1); }
+    if (['ArrowLeft', 'PageUp'].includes(e.key)) { e.preventDefault(); go(current - 1); }
+    if (e.key.toLowerCase() === 'n') toggleNotes();
+    if (e.key === 'Home') go(0);
+    if (e.key === 'End') go(slides.length - 1);
+  });
+
+  document.querySelectorAll('.copy').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const code = btn.parentElement.querySelector('pre, span') ? btn.parentElement : btn.parentElement;
+      const text = (btn.parentElement.innerText || '').replace(/^copiar\s*/i, '').trim();
+      try {
+        await navigator.clipboard.writeText(text);
+        btn.textContent = '¡copiado!';
+        setTimeout(() => (btn.textContent = 'copiar'), 1200);
+      } catch (_) { btn.textContent = 'error'; }
+    });
+  });
+
+  go(0);
+</script>
+</body>
+</html>
