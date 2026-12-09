@@ -85,6 +85,7 @@ func (s *Service) DispatchPending(ctx context.Context) error {
 			if err := s.repository.MarkOutboxPublished(ctx, event.EventID, s.now()); err != nil {
 				return fmt.Errorf("mark outbox event %s published: %w", event.EventID, err)
 			}
+			log.Printf("event=outbox.published eventId=%s cid=%s", event.EventID, event.Fulfillment.CorrelationID)
 		}
 		if len(events) < 100 {
 			return nil
