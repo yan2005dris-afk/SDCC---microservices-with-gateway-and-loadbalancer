@@ -58,3 +58,12 @@
 ## Log
 
 **L1 (2026-12-08):** ver plan I10 §4 (`scripts/e2e/p01-saga-happy-path.sh`).
+
+**L2 (2026-12-08) — Avance y hallazgos:**
+
+- Script `scripts/e2e/p01-saga-happy-path.sh` con `wait_http_ok`, `create_order`, `poll_saga` (usa `status`/`terminal`), `assert_logs` (cid en order/payment/fulfillment) y chequeo de DLQ.
+- **Hallazgo 1:** `payment-service` no logueaba `cid` en la vía REST → se agregó `event=payment.authorized ... cid=` en `api.py`.
+- **Hallazgo 2:** `order-service` publica `order.payment.authorized.v1` desde su Outbox con `producer=order-service`, y `PaymentEventConsumer` lo rechazaba como permanente → DLQ. Se cambió a **ignorar + ACK** (evento legítimo, no del pago) y se agregó test `foreignProducerEvent_acksWithoutInbox`.
+- **Hallazgo 3:** en stack compartida el DLQ puede tener mensajes previos; `assert_no_dlq` se cambió a **sin crecimiento** (baseline → final), no a "vacío".
+- Enganchado en `scripts/ci/compose-smoke.sh` sección 7.
+- Evidencia: `docs/evidencias/P01-saga-happy-path.log` → **PASS**.
