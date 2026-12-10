@@ -336,6 +336,8 @@ Cualquier cambio a un contrato se avisa en el chat del equipo antes de tocarlo.
 
 La carga está balanceada: W1 es la ruta crítica del día 1–2, W2 mezcla backend y app, W3 concentra pantallas y W4 la lógica más delicada (offline/sync). Los nombres son una propuesta intercambiable según la experiencia de cada quien.
 
+Los briefs completos por paquete están en [`docs/plan/mobile/`](../../docs/plan/mobile/README.md) (índice con contratos compartidos, rutas, hitos y reglas); cada archivo `W1…W5` es autónomo para entregárselo a una persona.
+
 ### Pruebas P01–P10 asignadas
 
 | Prueba | Dueño |

@@ -55,3 +55,4 @@ S12. Entrega: APK en GitHub Releases, README completo, PDF con enlaces públicos
 - L2: Ruta tecnológica elegida: Flutter (Ruta A), por aprendizaje del equipo; backend distribuido existente reutilizado.
 - L3: Plan técnico completo redactado en `pdd/plan/beyond-the-browser-flutter.md`; pendiente de aprobación e implementación.
 - L4: Plan aprobado como redacción. División en 5 paquetes funcionales (W1 núcleo/CI, W2 auth/sesión, W3 catálogo/lectura offline, W4 carrito/escritura offline/sync, W5 documentación) con dueños, dependencias, hitos y pruebas P01–P10 asignadas; lista para delegar entre 4 personas.
+- L5: Briefs autónomos por paquete redactados en `docs/plan/mobile/` (índice + W1–W5), con contratos compartidos, archivos propios y Definition of Done. Subidos en el PR #49.
