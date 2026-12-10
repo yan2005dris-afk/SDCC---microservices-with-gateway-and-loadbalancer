@@ -47,3 +47,4 @@ S10. Documentación de entrega actualizada: README con tabla P01–P15, diagrama
 - L1: Task creada a partir de la ADENDA TÉCNICA del reto y del diagnóstico de cumplimiento parcial.
 - L2: Specs S1..S10 y tareas T1..T12 definidas; se mantiene el portal de usuario como ya cumplido.
 - L3: Plan técnico redactado en `pdd/plan/adenda-monitoreo-sse.md`; pendiente de aprobación del humano.
+- L4: Aprobado e implementado: tabla de transiciones, endpoints de monitoreo y correlación, SSE global y por pedido con replay, panel `/monitoreo`, detalle reactivo, health HTTP del servicio Go y evidencias P11–P15. Evidencia S1..S10 en `pdd/review/adenda-monitoreo-sse.md`.

@@ -5,6 +5,7 @@ import { useCart } from "../context/CartContext";
 const NAV_ITEMS = [
   { to: "/", label: "Catálogo", end: true },
   { to: "/pedidos", label: "Pedidos", end: false },
+  { to: "/monitoreo", label: "Monitoreo", end: false },
 ];
 
 function navClass({ isActive }: { isActive: boolean }): string {

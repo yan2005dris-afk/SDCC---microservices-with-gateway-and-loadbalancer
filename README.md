@@ -11,12 +11,12 @@ Proyecto práctico de la asignatura **Aplicaciones Distribuidas (SDCC)** enfocad
 
 ## 1. Arquitectura del Sistema
 
-El sistema implementa un dominio de comercio electrónico ligero con cuatro servicios de negocio políglotas: `order-service` e `inventory-service` (Java · Spring Boot), `payment-service` (Python · FastAPI) y `fulfillment-service` (Go · gRPC). Cada uno es dueño de su base de datos (**Database-per-Service**). Los servicios Java se descubren vía Eureka; Python y Go se resuelven por los nombres de servicio de Docker Compose (`payment-service`, `fulfillment-service`). El proceso de negocio se coordina con una **Saga orquestada** por `order-service`, apoyada en **RabbitMQ** para eventos asíncronos.
+El sistema implementa un dominio de comercio electrónico ligero con cuatro servicios de negocio políglotas: `order-service` e `inventory-service` (Java · Spring Boot), `payment-service` (Python · FastAPI) y `fulfillment-service` (Go · gRPC). Cada uno es dueño de su base de datos (**Database-per-Service**). Los servicios Java se descubren vía Eureka; Python y Go se resuelven por los nombres de servicio de Docker Compose (`payment-service`, `fulfillment-service`). El proceso de negocio se coordina con una **Saga orquestada** por `order-service`, apoyada en **RabbitMQ** para eventos asíncronos. Un frontend React (`src/frontend/`, servido por nginx) ofrece el portal de usuario y el panel de monitoreo, y consume todo a través del Gateway.
 
 ```text
-                          [ Cliente HTTP / curl / Bruno ]
-                                         │
-                                         ▼ :8080
+                    [ Navegador: tienda React + panel de monitoreo ]
+                                         │  /api
+                                         ▼ :3000 (nginx) → :8080
                              ┌───────────────────────┐
                              │  Spring Cloud Gateway │  (Correlation ID, Circuit Breaker)
                              └───────────┬───────────┘
@@ -58,6 +58,7 @@ El sistema implementa un dominio de comercio electrónico ligero con cuatro serv
 | Componente | Contenedor | Puerto Host (contenedor) | Descripción |
 |---|---|---|---|
 | **API Gateway** | `api-gateway` | `8080` (`8080`) | Punto de entrada reactivo, Circuit Breaker (Resilience4j) y LoadBalancer. |
+| **Frontend** | `frontend` | `3000` (`80`) | Tienda React + panel de monitoreo servidos por nginx; proxy `/api` al Gateway. |
 | **Eureka Server** | `eureka-server` | `8761` (`8761`) | Servidor de descubrimiento y registro de microservicios. |
 | **Order Service (Instancia 1)** | `order-service-1` | `8081` (`8081`) | Transaccional, enrutamiento `AbstractRoutingDataSource`. |
 | **Order Service (Instancia 2)** | `order-service-2` | `8083` (`8081`) | Instancia balanceada; el ID Eureka `order-service-2:8083` es un identificador, no el puerto del contenedor. |
@@ -77,16 +78,19 @@ Cada servicio es autoridad de su propia base de datos; nadie escribe tablas ajen
 
 | Servicio | Lenguaje | Puerto | BD propia | Publica | Consume | Expone |
 |---|---|---|---|---|---|---|
-| `order-service` | Java · Spring Boot | `8081` ×2 | `orders_db` | `order.*` (Outbox) | `order.payment.*`, `order.fulfillment.*` | REST `/api/orders`, `/api/orders/{n}/saga` |
+| `order-service` | Java · Spring Boot | `8081` ×2 | `orders_db` | `order.*` (Outbox) | `order.payment.*`, `order.fulfillment.*` | REST `/api/orders`, `/api/orders/{n}/saga`, monitoreo y SSE |
 | `payment-service` | Python · FastAPI | `8084` | `payments_db` | `order.payment.authorized/rejected` | `orders.payment.queue` | REST `/api/payments` |
-| `fulfillment-service` | Go | `9090` | `fulfillment_db` | eventos de fulfillment | `orders.fulfillment.queue` | gRPC `PrepareOrder`, `GetPreparationStatus` |
+| `fulfillment-service` | Go | `9090` | `fulfillment_db` | eventos de fulfillment | `orders.fulfillment.queue` | gRPC `PrepareOrder`, `GetPreparationStatus`, HTTP `/healthz` |
 | `inventory-service` | Java · Spring Boot | `8082` | `inventory_db` | — | REST de órdenes | REST `/api/inventory` |
 | `api-gateway` | Java · Spring Cloud | `8080` | — | — | HTTP | Entrada HTTP |
 | `eureka-server` | Java · Spring Cloud | `8761` | — | — | Registro | Descubrimiento Java |
+| `frontend` | React · Vite · nginx | `3000` | — | — | REST + SSE del Gateway | Portal de usuario y panel de monitoreo |
 
 ### Contratos (resumen; el detalle vive en `docs/`)
 
 - **REST:** `POST /api/orders`, `GET /api/orders/{id}`, `GET /api/orders/{orderNumber}/saga`; inventario en `inventory-service`; pagos en `payment-service` (`POST`/`GET /api/payments`). Ver [API_CONTRACT.md](docs/api-contracts/API_CONTRACT.md).
+- **REST de monitoreo:** `GET /api/orders/monitoring/snapshot` (disponibilidad, procesos por estado y colas) y `GET /api/orders/monitoring/correlations/{correlationId}` (transiciones, eventos y reintentos).
+- **Streaming (SSE):** `GET /api/orders/monitoring/stream` (global) y `GET /api/orders/{orderNumber}/saga/stream` (por pedido), `text/event-stream` con replay por `Last-Event-ID`.
 - **Eventos (RabbitMQ):** exchange `sdcc.orders.events` (topic), exchange de reintentos `sdcc.orders.retry`, DLX `sdcc.orders.dlx`. Colas: `orders.payment.queue`, `orders.fulfillment.queue`, `orders.saga.events.queue`, `orders.audit.queue`, `orders.dlq`. Envelope: `eventId, eventType, eventVersion, occurredAt, correlationId, aggregateId, producer, payload`. Ver [RABBITMQ_TOPOLOGY.md](docs/architecture/RABBITMQ_TOPOLOGY.md).
 - **gRPC:** servicio `sdcc.fulfillment.v1.FulfillmentService` (`PrepareOrder`, `GetPreparationStatus`) definido en [src/proto/fulfillment.proto](src/proto/fulfillment.proto).
 
@@ -107,6 +111,53 @@ POST /api/orders  →  order-service (orquestador)
 
 Las transiciones se guardan en `orders_db`; los eventos críticos salen por **Transactional Outbox** (publicados por el dispatcher) y los consumidores usan **Inbox** para deduplicar. Diseño completo en [SAGA_DOMAIN_AND_CONTRACTS.md](docs/architecture/SAGA_DOMAIN_AND_CONTRACTS.md).
 
+### Panel de monitoreo y comunicación reactiva (SSE)
+
+`/monitoreo` en el frontend muestra datos reales del sistema:
+
+- **Disponibilidad:** instancias Java vía Eureka, `payment-service` (Python) por `/health`, `fulfillment-service` (Go) por `/healthz` y RabbitMQ por su API de management.
+- **Procesos por estado:** pedidos y Sagas agregados desde `orders_db`.
+- **Colas:** mensajes pendientes, sin confirmar, consumidores y mensajes en `orders.dlq`.
+- **Historial por correlación:** transiciones de la Saga, eventos Outbox/Inbox y reintentos de un proceso concreto.
+- **Feed en vivo:** transiciones empujadas al navegador.
+
+**¿Por qué SSE y no WebSocket?** El flujo de estados es unidireccional (servidor → cliente), y `EventSource` reconecta automáticamente reenviando `Last-Event-ID`, que el servidor usa para reproducir lo perdido. WebSocket añadiría un protocolo y reconexión propia sin aportar nada aquí. **Frente a REST**, SSE evita el polling del cliente: el servidor empuja cada cambio. **Frente a RabbitMQ**, el broker es un bus interno entre servicios; el navegador nunca se conecta a él: `order-service` lee el estado persistido (y la API de management para las métricas de colas) y lo expone por el Gateway.
+
+```mermaid
+flowchart LR
+  subgraph Browser["Navegador"]
+    UI["Portal de usuario"]
+    PANEL["Panel de monitoreo"]
+  end
+  subgraph Compose["sdcc-network"]
+    NGINX["frontend · nginx :3000"]
+    GW["api-gateway :8080"]
+    ORD["order-service ×2"]
+    INV["inventory-service"]
+    PAY["payment-service (Python)"]
+    FUL["fulfillment-service (Go)"]
+    RAB["RabbitMQ"]
+    PG[("PostgreSQL primary")]
+    REP[("réplicas de lectura")]
+  end
+  UI --> NGINX
+  PANEL --> NGINX
+  NGINX -->|"/api"| GW
+  GW --> ORD
+  GW --> INV
+  ORD -->|"reserva REST"| INV
+  ORD -->|"pago REST"| PAY
+  ORD -->|"fulfillment gRPC"| FUL
+  ORD -->|"Outbox / eventos"| RAB
+  ORD -->|"escrituras"| PG
+  PG -.->|"WAL"| REP
+  ORD -.->|"SSE · transiciones"| GW
+  GW -.->|"SSE"| NGINX
+  NGINX -.->|"SSE"| PANEL
+```
+
+Cada transición se persiste en `order_saga_transitions` dentro de la misma transacción que el estado de la Saga. Un poller del servidor (1 s) lee las filas nuevas del primario y las reparte entre las conexiones SSE abiertas, así que una conexión atendida por `order-service-1` recibe transiciones escritas por `order-service-2`. Al reconectar, el navegador reenvía el último `id` recibido y el servidor reproduce desde ahí; la UI vuelve a sincronizar además el estado persistido por REST. El diseño completo está en el [PDD de la adenda](pdd/progress/adenda-monitoreo-sse.md).
+
 ### API de Pedidos (vía Gateway `:8080`, sin autenticación)
 
 | Método y ruta | Descripción | Nodo de BD | Respuesta |
@@ -115,6 +166,10 @@ Las transiciones se guardan en `orders_db`; los eventos críticos salen por **Tr
 | `GET /api/orders` | Lista pedidos (lectura ordinaria). | Réplica (round-robin) | `200` · `503` si no hay ningún nodo de lectura |
 | `GET /api/orders/{id}` | Detalle de un pedido. Con `X-Consistency: critical` se lee del primario (*read-your-writes*). | Réplica o `PRIMARY` | `200` · `404` si no existe |
 | `GET /api/orders/{orderNumber}/saga` | Estado persistido de la Saga: `status`, `currentStep`, `terminal`, `failureReason`. | `PRIMARY` | `200` · `404` |
+| `GET /api/orders/monitoring/snapshot` | Disponibilidad de Java/Python/Go/RabbitMQ, procesos por estado y colas pendientes/DLQ. | `PRIMARY` | `200` |
+| `GET /api/orders/monitoring/correlations/{correlationId}` | Historial de un proceso: transiciones, eventos Outbox/Inbox, reintentos y DLQ. | `PRIMARY` | `200` (`found: false` si no existe) |
+| `GET /api/orders/monitoring/stream` | Stream SSE global de transiciones (`text/event-stream`); replay por `Last-Event-ID`. | `PRIMARY` | `200` · stream |
+| `GET /api/orders/{orderNumber}/saga/stream` | Stream SSE de un pedido; emite `end` al llegar a estado terminal. | `PRIMARY` | `200` · stream |
 
 Cabeceras de respuesta útiles para las pruebas:
 
@@ -359,9 +414,9 @@ Consulta la guía completa en [deploy/README.md](deploy/README.md).
 
 ---
 
-## 5. Pruebas Experimentales Obligatorias (P01 a P08)
+## 5. Pruebas Experimentales Obligatorias (P01 a P15)
 
-El proyecto incluye suites listas para ejecutar en [tests/http/api-tests.http](tests/http/api-tests.http), la colección para [Bruno](tests/bruno/collection) y scripts en `scripts/experiments/`.
+El proyecto incluye suites listas para ejecutar en [tests/http/api-tests.http](tests/http/api-tests.http), la colección para [Bruno](tests/bruno/collection), scripts en `scripts/experiments/` y evidencias de la adenda en `scripts/e2e/`.
 
 | ID | Prueba Experimental | Cómo Verificar / Procedimiento | Resultado Demostrable |
 |---|---|---|---|
@@ -373,6 +428,15 @@ El proyecto incluye suites listas para ejecutar en [tests/http/api-tests.http](t
 | **P06** | Fallo de Réplica | `bash scripts/experiments/test-p06-replica-failover.sh`: lecturas antes e inmediatamente después de `docker stop postgres-replica1`, logs del selector (`db.route`, `replica.state`) y restauración. | Registra respuestas, cabeceras y errores durante el fallo; la réplica restante debe ser la única elegible cuando se detecte la caída. |
 | **P07** | Consistencia de Lectura | Usa el ID devuelto por el `POST`: `GET /api/orders/{id}` con `X-Consistency: critical`. | Comprueba que la petición devuelve el mismo pedido con `X-Database-Node: PRIMARY`; no afirma garantías más amplias que lo observado. |
 | **P08** | Recuperación de Réplica | `docker start postgres-replica1`; mide hasta salud, WAL `streaming` y reincorporación a lecturas. | Registra el tiempo medido y las cabeceras tras reingreso; la salud Compose por sí sola no prueba que la réplica esté en rotación. |
+| **P09** | gRPC fulfillment + idempotencia | `cd src/fulfillment-service && go test ./...` y `grpcurl` contra `:9090`: `PrepareOrder` dos veces con el mismo pedido + `GetPreparationStatus`. | El reintento devuelve el mismo `fulfillment_id`; la fila existe en `fulfillment_db`; contratos Pact V4 en verde. |
+| **P10** | Caída y recuperación de fulfillment-service | `docker compose stop fulfillment-service`; llamada gRPC con deadline; `docker compose start fulfillment-service`; `grpc.health.v1.Health/Check`. | `UNAVAILABLE`/deadline sin falso éxito; al volver, health `SERVING` y nueva orden confirmada. |
+| **P11** | Iniciar un proceso desde la interfaz | `cd scripts/e2e && npm run p11` con el stack arriba. | Pedido creado desde la UI, visible en el historial, Saga `COMPLETED` y stock descontado. Evidencia: `docs/evidencias/P11-ui-create-order.log` + capturas. |
+| **P12** | Cambios de estado automáticos por SSE | `npm run p12`. | Las transiciones `STARTED → … → COMPLETED` llegan por SSE al cliente conectado, sin polling del navegador. |
+| **P13** | Tres solicitudes concurrentes sobre stock limitado | `npm run p13`. | Con stock 2 y tres pedidos simultáneos de 2 unidades: 1 creado, 2 rechazados, stock final 0, una sola reserva y ningún stock negativo. |
+| **P14** | Interrumpir y restablecer la conexión del frontend | `npm run p14`. | La UI muestra «Reconectando»; un pedido creado mientras tanto aparece al reconectar por replay de `Last-Event-ID`, sin huecos. |
+| **P15** | Detener un servicio durante operaciones simultáneas | `npm run p15`. | Panel: `payment-service` `DOWN`; las Sagas en curso terminan `COMPENSATED`; stock restaurado; tras reiniciar, panel `UP` y pedido nuevo `COMPLETED`. |
+
+Las pruebas P11–P15 usan el stack real (API del Gateway, SSE y Docker). Una vez: `cd scripts/e2e && npm install`; luego `npm run p11` … `npm run p15`. Cada script escribe su log en `docs/evidencias/` y sus capturas en `docs/evidencias/screenshots/`.
 
 ---
 
@@ -390,6 +454,7 @@ El proyecto incluye suites listas para ejecutar en [tests/http/api-tests.http](t
 - 📄 [Topología RabbitMQ (exchange, colas, retry, DLQ)](docs/architecture/RABBITMQ_TOPOLOGY.md)
 - 📄 [Contrato gRPC de fulfillment](src/proto/fulfillment.proto)
 - 📄 [Servicio de pagos Python (README)](src/payment-service/README.md)
+- 🧪 [Scripts de evidencia P11–P15 (adenda)](scripts/e2e/README.md)
 - 🎬 [Guion del video demostrativo](docs/plan/GUION_VIDEO.md)
 
 ---
@@ -407,6 +472,8 @@ El proyecto incluye suites listas para ejecutar en [tests/http/api-tests.http](t
   5. Escritura en Primary y lecturas balanceadas en Réplicas (P05).
   6. Simulación en vivo de fallo de instancia (P03) y fallo de réplica (P06/P08).
   7. Conclusiones y límites del sistema.
+
+> **Adenda técnica (pendiente de regrabación):** la nueva demostración incluye el portal de usuario y el panel de monitoreo, una operación concurrente (P13), la reconexión del stream SSE (P14) y la caída de `payment-service` con compensación y recuperación (P15). El guion actualizado está en [docs/plan/GUION_VIDEO.md](docs/plan/GUION_VIDEO.md).
 
 ---
 

@@ -1,5 +1,7 @@
 import type {
+  CorrelationHistory,
   CreateOrderPayload,
+  MonitoringSnapshot,
   Order,
   PagedResponse,
   Product,
@@ -90,4 +92,11 @@ export const api = {
 
   getSaga: (orderNumber: string) =>
     request<Saga>(`/orders/${encodeURIComponent(orderNumber)}/saga`),
+
+  getMonitoringSnapshot: () => request<MonitoringSnapshot>("/orders/monitoring/snapshot"),
+
+  getCorrelationHistory: (correlationId: string) =>
+    request<CorrelationHistory>(
+      `/orders/monitoring/correlations/${encodeURIComponent(correlationId)}`,
+    ),
 };

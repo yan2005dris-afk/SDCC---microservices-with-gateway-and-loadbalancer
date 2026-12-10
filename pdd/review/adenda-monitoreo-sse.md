@@ -1,6 +1,6 @@
 # Plan PDD: Adenda técnica — monitoreo real, SSE y pruebas P11–P15
 
-Status: progress
+Status: review
 
 ## Objetivo
 
@@ -240,16 +240,71 @@ cuando aplique.
 
 ## Evidencia de verificación
 
-*(Se completa durante la implementación: una entrada por spec con comando,
-exit code, salida observada y enlace al archivo.)*
+Verificación local (2026-12-10) con el stack completo de Compose arriba y healthy,
+usando los puertos por defecto.
 
-- **S1** — estado: pendiente.
-- **S2** — estado: pendiente.
-- **S3** — estado: pendiente.
-- **S4** — estado: pendiente.
-- **S5** — estado: pendiente.
-- **S6** — estado: pendiente.
-- **S7** — estado: pendiente.
-- **S8** — estado: pendiente.
-- **S9** — estado: pendiente.
-- **S10** — estado: pendiente.
+- **S1** — estado: cumplido. `mvn -pl order-service test` en contenedor Maven:
+  152 tests, 0 fallos, incluidos `SagaEventStreamServiceTest` (snapshot, replay,
+  fanout, filtro por pedido y cierre terminal) y `SagaPersistenceServiceTest`
+  (la transición se guarda en la misma transacción). En el stack real,
+  `SELECT id, order_number, status FROM order_saga_transitions` devuelve las 6
+  transiciones de un pedido (`STARTED`…`COMPLETED`); la tabla se crea por
+  Hibernate en volúmenes existentes y por `02-init-schemas.sql` en instalaciones
+  nuevas.
+- **S2** — estado: cumplido. `curl :8080/api/orders/monitoring/snapshot` → 200
+  con `inventory-service`, `order-service` ×2 y `api-gateway` `UP` por Eureka;
+  `eureka-server` `UP` (HTTP 200, 59 ms); `payment-service` `UP` (58 ms);
+  `fulfillment-service` `UP` (58 ms); `rabbitmq` `UP` (RabbitMQ 3.13.7, 62 ms);
+  procesos `CANCELLED`/`CONFIRMED` y Sagas por estado; 8 colas con pendientes y
+  DLQ. Durante P15, con payment detenido, solo esa entrada pasó a `DOWN` y el
+  resto del snapshot siguió respondiendo.
+- **S3** — estado: cumplido. `GET .../correlations/smoke-sse-001` → 200
+  `found:true` con 1 Saga, 1 pedido, 6 transiciones y 6 eventos Outbox con sus
+  `retryCount`. Correlación inexistente → 200 `found:false` con listas vacías.
+  La lectura de DLQ usa `ack_requeue_true` (no consume) y deja un `warning` si
+  la API de management no responde.
+- **S4** — estado: cumplido. `curl -H 'Last-Event-ID: 3' .../monitoring/stream`
+  reprodujo los eventos 4, 5 y 6 (terminal). `.../ORD-.../saga/stream` con
+  `Last-Event-ID: 0` reprodujo 1…6 y envió `end`. P12 recibió
+  `STARTED → INVENTORY_RESERVED → PAYMENT_PENDING → PAYMENT_AUTHORIZED →
+  FULFILLMENT_PENDING → COMPLETED` en vivo y P14 verificó el replay tras
+  reconectar.
+- **S5** — estado: cumplido. Ruta `order-sse-route` dedicada (sin
+  CircuitBreaker ni Retry) declarada antes de `/api/orders/**`; nginx con
+  `proxy_buffering off` y timeout de 3600 s. Las conexiones de P12/P14/P15 se
+  mantuvieron abiertas a través de nginx y del gateway. El navegador solo llama
+  a `/api`; Eureka, payment, fulfillment y RabbitMQ se consultan desde
+  `order-service` por la red interna.
+- **S6** — estado: cumplido. `/monitoreo` (200 `text/html`, SPA) muestra las
+  cuatro familias de disponibilidad, procesos por estado, colas, feed SSE y
+  búsqueda por correlación. Usado en P12/P14/P15; capturas en
+  `docs/evidencias/screenshots/`.
+- **S7** — estado: cumplido. Se eliminó el polling de 3 s de
+  `OrderDetailPage`; ahora usa `useEventStream` mientras la Saga no es
+  terminal, con badge de conexión, re-sincronización REST al abrir/cerrar y
+  botón manual de respaldo. `npm run build` y `npm run lint` en verde; el
+  endpoint del stream se verificó por HTTP (S4) y el panel en vivo en
+  P12/P14.
+- **S8** — estado: cumplido. `node scripts/e2e/p13-concurrent-stock.mjs` →
+  `201, 400, 400`; stock 2 (setup) → 0; `reservedStock` 2; movimientos nuevos
+  `RESERVATION:1`; sin `RELEASE`; Saga ganadora `COMPLETED`; sin stock
+  negativo. El estado de inventario se restauró al final.
+- **S9** — estado: cumplido. P11, P12, P14 y P15 con log y capturas.
+  P15: `payment-service` `DOWN` visible en el panel, dos `POST` → 422, ambas
+  Sagas `COMPENSATED` por SSE, stock 40 → 40, panel `UP` tras reiniciar y
+  pedido nuevo `COMPLETED`.
+- **S10** — estado: cumplido. README (sección SSE + tabla P01–P15), JSON de
+  arquitectura + diagrama Mermaid, `docs/evidencias/README.md`, guion del video
+  y PDF recompilado con la sección P09–P15 (11 páginas). El PDF se compiló con
+  `local/texlive`; esa imagen no incluye `lmodern`, por lo que el render usa la
+  tipografía CM por defecto.
+
+## Notas de implementación
+
+- La Saga es síncrona dentro del `POST /api/orders`: las transiciones se
+  persisten mientras la petición está en curso. Por eso el stream **global**
+  es el canal en vivo del panel y el stream por pedido re-sincroniza con REST.
+- Las lecturas del poller y del monitoreo usan el primario a propósito: una
+  réplica con lag perdería transiciones recientes.
+- `AvailabilityService` reporta cada dependencia por separado; una caída no
+  tumba el snapshot completo.

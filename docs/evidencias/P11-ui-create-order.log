@@ -1,0 +1,12 @@
+# P11-ui-create-order.log
+# Ejecutado: 2026-12-10T12:36:56.847Z
+
+  [OK]   inventario responde para PROD-002
+[2026-12-10T12:36:57.329Z] stock inicial PROD-002=28
+  [OK]   el carrito contiene el producto agregado
+  [OK]   la interfaz devolvió el pedido ORD-1B126D81A22BC97D390E86C9
+  [OK]   el pedido existe en order-service
+  [OK]   Saga COMPLETED terminal (COMPLETED)
+  [OK]   stock descontado: 28 → 27
+  [OK]   el pedido aparece en el historial de la interfaz
+[2026-12-10T12:36:58.983Z] P11 OK orderNumber=ORD-1B126D81A22BC97D390E86C9 saga=COMPLETED stock=28→27

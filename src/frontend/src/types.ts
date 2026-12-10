@@ -60,6 +60,96 @@ export type ResponseMeta = {
   replicationLagMs: string | null;
 };
 
+/** Disponibilidad de un servicio o instancia reportada por el backend. */
+export type ServiceAvailability = {
+  name: string;
+  kind: string;
+  instance: string;
+  status: string;
+  latencyMs: number | null;
+  detail: string | null;
+};
+
+/** Profundidad de una cola de RabbitMQ. */
+export type QueueStatus = {
+  name: string;
+  messages: number;
+  messagesReady: number;
+  messagesUnacknowledged: number;
+  consumers: number;
+};
+
+/** Instantánea del estado observable del sistema. */
+export type MonitoringSnapshot = {
+  generatedAt: string;
+  services: ServiceAvailability[];
+  processes: {
+    orders: Record<string, number>;
+    sagas: Record<string, number>;
+  };
+  queues: QueueStatus[];
+  queueTotals: {
+    pending: number;
+    dlq: number;
+  };
+};
+
+/** Transición de Saga recibida por SSE. */
+export type SagaTransitionEvent = {
+  id: number;
+  orderNumber: string;
+  correlationId: string;
+  status: string;
+  currentStep: string;
+  failureReason: string | null;
+  terminal: boolean;
+  createdAt: string;
+};
+
+/** Historial consolidado de un proceso por su correlationId. */
+export type CorrelationHistory = {
+  correlationId: string;
+  found: boolean;
+  sagas: Saga[];
+  orders: {
+    id: number;
+    orderNumber: string;
+    customerName: string;
+    status: string;
+    totalAmount: number;
+    createdAt: string;
+  }[];
+  transitions: {
+    id: number;
+    orderNumber: string;
+    status: string;
+    currentStep: string;
+    failureReason: string | null;
+    createdAt: string;
+  }[];
+  outboxEvents: {
+    id: number;
+    eventType: string;
+    routingKey: string;
+    status: string;
+    retryCount: number;
+    createdAt: string;
+    publishedAt: string | null;
+  }[];
+  inboxEvents: {
+    id: number;
+    eventType: string;
+    consumerName: string;
+    processedAt: string;
+  }[];
+  dlqMessages: {
+    routingKey: string;
+    correlationId: string;
+    reason: string;
+  }[];
+  warnings: string[];
+};
+
 export type CreateOrderPayload = {
   customerName?: string;
   customerEmail?: string;

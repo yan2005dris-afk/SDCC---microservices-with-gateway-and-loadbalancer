@@ -4,6 +4,7 @@ import { CartProvider } from "./context/CartContext";
 import { CartPage } from "./pages/CartPage";
 import { CatalogPage } from "./pages/CatalogPage";
 import { CheckoutPage } from "./pages/CheckoutPage";
+import { MonitoringPage } from "./pages/MonitoringPage";
 import { NotFoundPage } from "./pages/NotFoundPage";
 import { OrderDetailPage } from "./pages/OrderDetailPage";
 import { OrdersPage } from "./pages/OrdersPage";
@@ -20,6 +21,7 @@ export default function App() {
           <Route path="checkout" element={<CheckoutPage />} />
           <Route path="pedidos" element={<OrdersPage />} />
           <Route path="pedidos/:id" element={<OrderDetailPage />} />
+          <Route path="monitoreo" element={<MonitoringPage />} />
           <Route path="*" element={<NotFoundPage />} />
         </Route>
       </Routes>
