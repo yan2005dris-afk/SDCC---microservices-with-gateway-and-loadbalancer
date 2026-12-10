@@ -32,25 +32,26 @@ S12. Entrega: APK en GitHub Releases, README completo, PDF con enlaces públicos
 
 ## Tasks
 
-- [ ] T1: Scaffold de `src/mobile/` (Flutter estable) con estructura por capas, tema Material 3 y `go_router`.
-- [ ] T2: Workflow de CI de Flutter (`analyze`, `test`, `build apk`) y publicación del APK en un Release.
-- [ ] T3: `auth-service` (Spring Boot + JWT) con Dockerfile, servicio en Compose y ruta en el Gateway.
-- [ ] T4: Núcleo de la app: configuración por `--dart-define`, cliente `dio`, almacenamiento seguro, conectividad y base SQLite.
-- [ ] T5: Modelos y DAOs locales (productos, pedidos, ítems, Sagas, operaciones pendientes, metadatos de sincronización).
-- [ ] T6: Repositorios offline-first (caché local primero, refresco remoto en segundo plano) y cola de escritura pendiente.
-- [ ] T7: Login, sesión persistida y logout con limpieza de datos.
-- [ ] T8: Catálogo con búsqueda, detalle de producto y «última actualización».
-- [ ] T9: Carrito, checkout online y confirmación (éxito, pendiente, fallo).
-- [ ] T10: Historial de pedidos y detalle de la Saga.
-- [ ] T11: Perfil: conectividad, última sincronización, operaciones pendientes y cierre de sesión.
-- [ ] T12: Sincronización automática al recuperar la conexión con reintentos idempotentes.
-- [ ] T13: Pruebas unitarias (repositorios, cola, conectividad) y de widgets (login, offline, catálogo).
-- [ ] T14: Pruebas P01–P10 del reto con capturas y log en `docs/evidencias/mobile/`.
-- [ ] T15: README, `docs/arquitectura.md`, `docs/pruebas.md` y PDF con enlaces.
-- [ ] T16: Guion del video (5–8 min, participación de todo el equipo).
+- [ ] T1 (W1): Scaffold de `src/mobile/` (Flutter estable) con estructura por capas, tema Material 3 y `go_router`.
+- [ ] T2 (W1): Workflow de CI de Flutter (`analyze`, `test`, `build apk`) y publicación del APK en un Release.
+- [ ] T3 (W2): `auth-service` (Spring Boot + JWT) con Dockerfile, servicio en Compose y ruta en el Gateway.
+- [ ] T4 (W1): Núcleo de la app: configuración por `--dart-define`, cliente `dio`, almacenamiento seguro, conectividad y base SQLite.
+- [ ] T5 (W3): Modelos y DAOs locales (productos, pedidos, ítems, Sagas, operaciones pendientes, metadatos de sincronización).
+- [ ] T6 (W3/W4): Repositorios offline-first (caché local primero, refresco remoto en segundo plano) y cola de escritura pendiente.
+- [ ] T7 (W2): Login, sesión persistida y logout con limpieza de datos.
+- [ ] T8 (W3): Catálogo con búsqueda, detalle de producto y «última actualización».
+- [ ] T9 (W4): Carrito, checkout online y confirmación (éxito, pendiente, fallo).
+- [ ] T10 (W3): Historial de pedidos y detalle de la Saga.
+- [ ] T11 (W2): Perfil: conectividad, última sincronización, operaciones pendientes y cierre de sesión.
+- [ ] T12 (W4): Sincronización automática al recuperar la conexión con reintentos idempotentes.
+- [ ] T13 (Todos): Pruebas unitarias (repositorios, cola, conectividad) y de widgets (login, offline, catálogo).
+- [ ] T14 (Todos): Pruebas P01–P10 del reto con capturas y log en `docs/evidencias/mobile/`.
+- [ ] T15 (Todos): README, `docs/arquitectura.md`, `docs/pruebas.md` y PDF con enlaces.
+- [ ] T16 (Todos): Guion del video (5–8 min, participación de todo el equipo).
 
 ## Log
 
 - L1: Task creada para el reto «Beyond the Browser» (móvil, offline-first, APK Android).
 - L2: Ruta tecnológica elegida: Flutter (Ruta A), por aprendizaje del equipo; backend distribuido existente reutilizado.
 - L3: Plan técnico completo redactado en `pdd/plan/beyond-the-browser-flutter.md`; pendiente de aprobación e implementación.
+- L4: Plan aprobado como redacción. División en 5 paquetes funcionales (W1 núcleo/CI, W2 auth/sesión, W3 catálogo/lectura offline, W4 carrito/escritura offline/sync, W5 documentación) con dueños, dependencias, hitos y pruebas P01–P10 asignadas; lista para delegar entre 4 personas.

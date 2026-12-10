@@ -310,6 +310,51 @@ entrega, documentando la diferencia.
 - **S12** — APK en GitHub Releases, README completo, PDF con enlaces y video
   de 5–8 min con todo el equipo.
 
+## División del trabajo (4 personas)
+
+### Contratos compartidos (día 1, antes de paralelizar)
+
+Se congelan al inicio para que los cuatro trabajen en paralelo sin pisarse:
+
+- Modelos y esquema SQLite (`Product`, `Order`, `OrderItem`, `Saga`, `PendingOperation`).
+- Interfaces de repositorio y estados (`ConnectionStatus`, `SyncState`, `DataSource`).
+- Rutas de `go_router` y nombres de providers de Riverpod.
+- Contrato de `auth-service` (endpoints, payloads, códigos HTTP).
+- Estilo de errores (`AppException` y su mapeo a mensajes de UI).
+
+Cualquier cambio a un contrato se avisa en el chat del equipo antes de tocarlo.
+
+### Paquetes funcionales
+
+| Plan | Responsable propuesto | Alcance | Entregable | Depende de |
+|---|---|---|---|---|
+| **W1 · Núcleo, infraestructura y CI** | Yandris | Scaffold Flutter, tema, shell de navegación, Riverpod, `dio`, almacenamiento seguro, conectividad, `AppDatabase`, workflow de la APK | App base con tabs que compila APK en CI y expone los servicios del núcleo | — |
+| **W2 · Autenticación y sesión** | Gino | `auth-service` (JWT, BCrypt, Dockerfile, Compose, ruta del Gateway), pantalla de login, token seguro, logout con limpieza | Login real, sesión persistida y cierre seguro | W1 (app); backend es independiente |
+| **W3 · Catálogo, pedidos y lectura offline** | Allison | DAOs de productos/pedidos/ítems/Sagas, repositorios local-first, pantallas de catálogo, producto, pedidos y Saga, última actualización y refresco | Lectura remota y offline de punta a punta | W1 |
+| **W4 · Carrito, checkout, escritura offline y sync** | Andy | Carrito, checkout, cola `pending_operations`, `SyncService`, reconciliación idempotente, degradación controlada | Compra online y diferida sin falsos éxitos | W1, W2, W3 |
+| **W5 · Documentación y evidencias** | Todos | README, `docs/arquitectura.md`, `docs/pruebas.md`, PDF de enlaces y video | Entrega completa | W1–W4 |
+
+La carga está balanceada: W1 es la ruta crítica del día 1–2, W2 mezcla backend y app, W3 concentra pantallas y W4 la lógica más delicada (offline/sync). Los nombres son una propuesta intercambiable según la experiencia de cada quien.
+
+### Pruebas P01–P10 asignadas
+
+| Prueba | Dueño |
+|---|---|
+| P01 (APK) y P04 (arranque offline) | W1 |
+| P02 (login + datos reales) y P03 (modo avión) | W2 |
+| P05 (navegar datos guardados) y P08 (cambio en servidor) | W3 |
+| P06 (operación pendiente), P07 (reconexión), P09/P10 (backend caído/restablecido) | W4 |
+
+Cada dueño deja su captura y log en `docs/evidencias/mobile/`.
+
+### Reglas de colaboración
+
+- Cada persona trabaja en `features/<suya>` y en sus archivos; `core/` y el esquema SQLite solo los tocan W1/W3 de mutuo acuerdo.
+- Ramas cortas por persona → PR a `feat/beyond-the-browser-flutter`; W1 integra y resuelve conflictos.
+- Cada feature entra con sus pruebas (`flutter test`) y `flutter analyze` en verde.
+- Sincronización diaria de 15 minutos: contratos, bloqueos y estado de la APK.
+- Hitos: día 2 APK en CI; día 4 login + catálogo offline; día 5 checkout + sync; día 6 P01–P10; día 7 entrega.
+
 ## Riesgos y mitigaciones
 
 - **Curva de Flutter en una semana** → Material 3 estándar, pocos widgets
