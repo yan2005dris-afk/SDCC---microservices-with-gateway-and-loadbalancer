@@ -27,6 +27,13 @@ spring:
         # con 1 s el reintento llega a otra instancia dentro del timelimiter (3 s).
         connect-timeout: 1000
       routes:
+        # Ruta SSE (conexiones largas): sin CircuitBreaker ni Retry, cuyo TimeLimiter
+        # (6 s) cortaría el stream. Va antes de la ruta general /api/orders/**.
+        - id: order-sse-route
+          uri: lb://order-service
+          predicates:
+            - Path=/api/orders/monitoring/stream,/api/orders/*/saga/stream
+
         # Ruta 1: Microservicio de Pedidos con Circuit Breaker y LoadBalancer
         - id: order-service-route
           uri: lb://order-service

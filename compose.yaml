@@ -422,6 +422,8 @@ services:
       RABBITMQ_VHOST: ${RABBITMQ_VHOST:-/}
       MESSAGING_MAX_RETRIES: ${MESSAGING_MAX_RETRIES:-3}
       MESSAGING_RETRY_EXCHANGE: ${MESSAGING_RETRY_EXCHANGE:-sdcc.orders.retry}
+      # Endpoint HTTP de salud que consulta el panel de monitoreo (no se publica en el host).
+      HEALTH_HTTP_ADDR: ":9091"
     depends_on:
       postgres-primary:
         condition: service_healthy

@@ -2,12 +2,13 @@
   "schema_version": 1,
   "diagram_type": "architecture",
   "meta": {
-    "title": "Arquitectura Distribuida - Microservicios & Replicación PostgreSQL",
+    "title": "Arquitectura Distribuida - Microservicios, Réplicas PostgreSQL & Monitoreo SSE",
     "output": "distribuidos-architecture.html",
     "quality_profile": "showcase"
   },
   "components": [
-    { "id": "client", "type": "external", "label": "HTTP Client", "sublabel": "curl / Bruno", "pos": [30, 240], "size": [120, 60] },
+    { "id": "client", "type": "external", "label": "Cliente HTTP", "sublabel": "curl / Bruno", "pos": [30, 240], "size": [120, 60] },
+    { "id": "frontend", "type": "cloud", "label": "Frontend React + Panel", "sublabel": "nginx :3000 · /api proxy", "pos": [30, 380], "size": [150, 60], "tag": "REST + SSE" },
     { "id": "gateway", "type": "cloud", "label": "Spring Cloud Gateway", "sublabel": "Reverse Proxy :8080", "pos": [190, 240], "size": [150, 60], "tag": "Punto de Entrada" },
     { "id": "eureka", "type": "backend", "label": "Eureka Server", "sublabel": "Discovery :8761", "pos": [190, 80], "size": [150, 60], "tag": "Service Registry" },
     { "id": "lb-orders", "type": "cloud", "label": "Spring Cloud LoadBalancer", "sublabel": "lb://order-service", "pos": [380, 160], "size": [180, 54], "tag": "Client-Side LB (Orders)" },
@@ -20,11 +21,13 @@
     { "id": "pg-replica2", "type": "database", "label": "PostgreSQL Replica 2", "sublabel": "Read :5434", "pos": [1020, 230], "size": [150, 60], "tag": "Hot Standby" }
   ],
   "boundaries": [
-    { "kind": "region", "label": "Docker Compose Virtual Network (sdcc-network)", "wraps": ["gateway", "eureka", "lb-orders", "lb-inv", "order1", "order2", "inventory", "pg-primary", "pg-replica1", "pg-replica2"] },
+    { "kind": "region", "label": "Docker Compose Virtual Network (sdcc-network)", "wraps": ["frontend", "gateway", "eureka", "lb-orders", "lb-inv", "order1", "order2", "inventory", "pg-primary", "pg-replica1", "pg-replica2"] },
     { "kind": "security-group", "label": "PostgreSQL Replicated Cluster (Exactamente 1 Primary + 2 Replicas)", "wraps": ["pg-primary", "pg-replica1", "pg-replica2"] }
   ],
   "connections": [
     { "id": "c-gw", "from": "client", "to": "gateway", "label": "HTTP :8080", "variant": "emphasis" },
+    { "id": "fe-gw", "from": "frontend", "to": "gateway", "label": "HTTP /api", "variant": "emphasis" },
+    { "id": "ord1-sse", "from": "order1", "to": "frontend", "label": "SSE · monitoring stream", "variant": "dashed" },
     { "id": "gw-euk", "from": "gateway", "to": "eureka", "label": "Discovery Query", "variant": "dashed" },
     { "id": "gw-lbo", "from": "gateway", "to": "lb-orders", "label": "Route: /api/orders/**" },
     { "id": "gw-lbi", "from": "gateway", "to": "lb-inv", "label": "Route: /api/inventory/**" },
@@ -45,6 +48,7 @@
   "cards": [
     { "dot": "cyan", "title": "Punto de Entrada & Balanceo", "items": ["Spring Cloud Gateway con rutas declarativas", "Canales dedicados de Spring Cloud LoadBalancer (lb://order-service y lb://inventory-service)"] },
     { "dot": "emerald", "title": "Microservicios de Negocio", "items": ["order-service con 2 instancias balanceadas 50/50", "inventory-service con catálogo y reservas atómicas", "Comunicación RPC desacoplada vía Eureka"] },
-    { "dot": "amber", "title": "Persistencia Replicada (1 Primary + 2 Réplicas)", "items": ["orders_db e inventory_db en el mismo clúster físico", "Replicación WAL automática para ambas bases", "Enrutamiento inteligente con AbstractRoutingDataSource"] }
+    { "dot": "amber", "title": "Persistencia Replicada (1 Primary + 2 Réplicas)", "items": ["orders_db e inventory_db en el mismo clúster físico", "Replicación WAL automática para ambas bases", "Enrutamiento inteligente con AbstractRoutingDataSource"] },
+    { "dot": "cyan", "title": "Observabilidad Reactiva (SSE)", "items": ["Panel de monitoreo: Eureka, payment /health, fulfillment /healthz y RabbitMQ management", "Transiciones persistidas en order_saga_transitions y empujadas por SSE", "Replay por Last-Event-ID al reconectar; el navegador nunca habla con RabbitMQ ni con servicios internos"] }
   ]
 }

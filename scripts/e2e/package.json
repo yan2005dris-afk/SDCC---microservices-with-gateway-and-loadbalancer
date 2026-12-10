@@ -1,0 +1,17 @@
+{
+  "name": "sdcc-e2e",
+  "private": true,
+  "type": "module",
+  "description": "Evidencias P11-P15 de la adenda técnica (Playwright + API real).",
+  "scripts": {
+    "p11": "node p11-ui-create-order.mjs",
+    "p12": "node p12-sse-live-updates.mjs",
+    "p13": "node p13-concurrent-stock.mjs",
+    "p14": "node p14-sse-reconnect.mjs",
+    "p15": "node p15-service-outage.mjs",
+    "all": "npm run p11 && npm run p12 && npm run p13 && npm run p14 && npm run p15"
+  },
+  "devDependencies": {
+    "playwright": "^1.65.2"
+  }
+}

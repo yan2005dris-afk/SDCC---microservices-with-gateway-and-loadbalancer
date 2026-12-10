@@ -25,6 +25,7 @@ import com.distribuidos.order.model.OutboxEvent;
 import com.distribuidos.order.observability.MdcKeys;
 import com.distribuidos.order.repository.OrderRepository;
 import com.distribuidos.order.repository.OrderSagaRepository;
+import com.distribuidos.order.repository.OrderSagaTransitionRepository;
 import com.distribuidos.order.repository.OutboxEventRepository;
 import java.math.BigDecimal;
 import java.util.ArrayList;
@@ -90,9 +91,11 @@ class OrderSagaOrchestratorTest {
             });
     when(outboxRepository.saveAndFlush(any(OutboxEvent.class)))
         .thenAnswer(inv -> inv.getArgument(0));
+    OrderSagaTransitionRepository transitionRepository = mock(OrderSagaTransitionRepository.class);
 
     SagaPersistenceService persistence =
-        new SagaPersistenceService(sagaRepository, outboxRepository, readExecutor, txManager);
+        new SagaPersistenceService(
+            sagaRepository, outboxRepository, transitionRepository, readExecutor, txManager);
     orchestrator =
         new OrderSagaOrchestrator(
             orderRepository, inventoryClient, persistence, paymentClient, fulfillmentClient);

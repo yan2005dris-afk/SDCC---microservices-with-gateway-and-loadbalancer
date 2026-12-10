@@ -6,9 +6,15 @@ import { OrderStatusBadge } from "../components/OrderStatusBadge";
 import { SagaTimeline } from "../components/SagaTimeline";
 import { ErrorState, LoadingState } from "../components/StateMessage";
 import { formatDateTime, formatMoney } from "../lib/format";
-import type { Order, ResponseMeta, Saga } from "../types";
+import { useEventStream, type StreamStatus } from "../lib/useEventStream";
+import type { Order, ResponseMeta, Saga, SagaTransitionEvent } from "../types";
 
-const POLL_INTERVAL_MS = 3000;
+const STREAM_LABELS: Record<StreamStatus, string> = {
+  connecting: "Conectando…",
+  open: "SSE en vivo",
+  reconnecting: "Reconectando…",
+  closed: "Sin stream",
+};
 
 export function OrderDetailPage() {
   const { id = "" } = useParams();
@@ -23,7 +29,6 @@ export function OrderDetailPage() {
   const [saga, setSaga] = useState<Saga | null>(null);
   const [sagaError, setSagaError] = useState<string | null>(null);
   const [sagaLoading, setSagaLoading] = useState(false);
-  const [manualRefresh, setManualRefresh] = useState(0);
 
   const loadOrder = useCallback(async () => {
     if (!Number.isFinite(orderId)) {
@@ -72,25 +77,39 @@ export function OrderDetailPage() {
     }
   }, [order]);
 
-  // Polling de la saga mientras no sea terminal (y refresco manual).
+  // Carga inicial y refresco manual del estado persistido.
   useEffect(() => {
-    if (!order) return;
-    let active = true;
-    let timer: number | undefined;
+    if (order) void loadSaga();
+  }, [order, loadSaga]);
 
-    const tick = async () => {
-      const current = await loadSaga();
-      if (active && current && !current.terminal) {
-        timer = window.setTimeout(() => void tick(), POLL_INTERVAL_MS);
-      }
-    };
-
-    void tick();
-    return () => {
-      active = false;
-      if (timer !== undefined) window.clearTimeout(timer);
-    };
-  }, [order, loadSaga, manualRefresh]);
+  // A partir de aquí el estado llega por SSE: sin polling desde el navegador.
+  // Al abrir o cerrar la conexión se re-sincroniza con lo persistido por REST.
+  const streamUrl =
+    order && saga && !saga.terminal
+      ? `/api/orders/${encodeURIComponent(order.orderNumber)}/saga/stream`
+      : null;
+  const streamStatus = useEventStream(streamUrl, {
+    onOpen: () => void loadSaga(),
+    onEnd: () => void loadSaga(),
+    events: {
+      "saga-transition": (data) => {
+        const event = data as SagaTransitionEvent;
+        setSaga((current) =>
+          current
+            ? {
+                ...current,
+                status: event.status,
+                currentStep: event.currentStep,
+                correlationId: event.correlationId,
+                failureReason: event.failureReason,
+                terminal: event.terminal,
+                updatedAt: event.createdAt,
+              }
+            : current,
+        );
+      },
+    },
+  });
 
   if (loading) return <LoadingState label="Cargando pedido…" />;
   if (error || !order) {
@@ -183,12 +202,25 @@ export function OrderDetailPage() {
         </section>
 
         <section>
-          <div className="mb-3 flex items-center justify-between">
-            <h2 className="text-sm font-semibold text-gray-900">Estado de la Saga</h2>
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <h2 className="text-sm font-semibold text-gray-900">Estado de la Saga</h2>
+              <span
+                className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${
+                  streamStatus === "open"
+                    ? "bg-emerald-50 text-emerald-700"
+                    : streamStatus === "reconnecting"
+                      ? "bg-amber-50 text-amber-700"
+                      : "bg-gray-100 text-gray-500"
+                }`}
+              >
+                {STREAM_LABELS[streamStatus]}
+              </span>
+            </div>
             <button
               type="button"
               disabled={sagaLoading}
-              onClick={() => setManualRefresh((value) => value + 1)}
+              onClick={() => void loadSaga()}
               className="rounded-md border border-gray-300 px-3 py-1.5 text-xs text-gray-700 transition hover:bg-gray-50 disabled:opacity-50"
             >
               {sagaLoading ? "Actualizando…" : "Actualizar ahora"}

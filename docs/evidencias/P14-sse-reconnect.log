@@ -1,0 +1,11 @@
+# P14-sse-reconnect.log
+# Ejecutado: 2026-12-10T12:37:31.500Z
+
+[2026-12-10T12:37:32.076Z] stream SSE conectado en el navegador
+  [OK]   pedido previo creado (HTTP 201)
+[2026-12-10T12:37:33.146Z] pedido ORD-7C188F0A053CCC4A891701C6 visible antes del corte
+[2026-12-10T12:37:43.855Z] frontend detenido: la interfaz muestra el estado de reconexión
+  [OK]   pedido creado durante el corte (HTTP 201)
+[2026-12-10T12:37:43.912Z] pedido ORD-471E8A102D03D138809B90E2 creado mientras el frontend estaba desconectado
+[2026-12-10T12:37:46.405Z] reconectado: el pedido perdido apareció por replay de Last-Event-ID
+[2026-12-10T12:37:46.604Z] P14 OK: corte, reconexión y recuperación del estado real

@@ -56,6 +56,23 @@ CREATE TABLE IF NOT EXISTS order_sagas (
 
 CREATE INDEX IF NOT EXISTS idx_order_sagas_status ON order_sagas(status);
 
+-- Historial de transiciones de Saga: fuente del panel de monitoreo y del stream SSE.
+CREATE TABLE IF NOT EXISTS order_saga_transitions (
+    id BIGSERIAL PRIMARY KEY,
+    order_number VARCHAR(64) NOT NULL,
+    correlation_id VARCHAR(128) NOT NULL,
+    status VARCHAR(40) NOT NULL,
+    current_step VARCHAR(64) NOT NULL,
+    failure_reason TEXT,
+    created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE INDEX IF NOT EXISTS idx_order_saga_transitions_correlation
+ON order_saga_transitions(correlation_id, id);
+
+CREATE INDEX IF NOT EXISTS idx_order_saga_transitions_order
+ON order_saga_transitions(order_number, id);
+
 -- Outbox transaccional: eventos pendientes de publicación a RabbitMQ
 CREATE TABLE IF NOT EXISTS outbox_events (
     id BIGSERIAL PRIMARY KEY,
