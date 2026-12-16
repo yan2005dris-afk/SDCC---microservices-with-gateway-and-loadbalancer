@@ -1,0 +1,18 @@
+allprojects {
+    repositories {
+        google()
+        mavenCentral()
+    }
+}
+
+def appBuildDirectory = rootProject.layout.projectDirectory.dir("../build")
+rootProject.layout.buildDirectory.set(appBuildDirectory)
+
+subprojects {
+    layout.buildDirectory.set(appBuildDirectory.dir(project.name))
+    evaluationDependsOn(":app")
+}
+
+tasks.register("clean", Delete) {
+    delete rootProject.layout.buildDirectory
+}
