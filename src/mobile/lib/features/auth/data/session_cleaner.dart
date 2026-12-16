@@ -12,24 +12,22 @@ abstract interface class SessionCleaner {
 /// Borra el token seguro, las preferencias locales y todas las tablas de SQLite.
 class LocalSessionCleaner implements SessionCleaner {
   LocalSessionCleaner({
-    required TokenStore tokenStore,
-    required AppDatabase database,
-    required SessionPreferences preferences,
-  }) : _tokenStore = tokenStore,
-       _database = database,
-       _preferences = preferences;
+    required this.tokenStore,
+    required this.database,
+    required this.preferences,
+  });
 
-  final TokenStore _tokenStore;
-  final AppDatabase _database;
-  final SessionPreferences _preferences;
+  final TokenStore tokenStore;
+  final AppDatabase database;
+  final SessionPreferences preferences;
 
   @override
   Future<void> clear() async {
-    await _tokenStore.clear();
-    await _preferences.clear();
+    await tokenStore.clear();
+    await preferences.clear();
     final prefs = await SharedPreferences.getInstance();
     await prefs.clear();
-    final db = await _database.database;
+    final db = await database.database;
     await db.transaction((txn) async {
       for (final table in AppDatabase.dataTableNames) {
         await txn.delete(table);
