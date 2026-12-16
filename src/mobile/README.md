@@ -137,11 +137,10 @@ Release cuando se crea un tag `mobile-v*`.
   firmada es opcional y no forma parte de lo entregado.
 
 > **Nota de red:** la app de demo habla HTTP en claro contra el Gateway
-> (`http://…:8080`). El manifiesto actual no declara `usesCleartextTraffic` ni
-> un `networkSecurityConfig`; si Android bloquea el tráfico en claro, hay que
-> servir el Gateway por HTTPS o añadir una configuración de seguridad de red
-> acotada al host de demo. El permiso `INTERNET` está solo en el manifiesto de
-> debug, que es el que usa la APK entregada.
+> (`http://…:8080`). El APK de pruebas (debug) declara un
+> `networkSecurityConfig` que permite tráfico en claro solo en debug; un build
+> de release queda cerrado y exigiría HTTPS. El permiso `INTERNET` está en el
+> manifiesto de debug, que es el que usa la APK entregada.
 
 ## Configuración
 
@@ -308,8 +307,9 @@ están en [`docs/pruebas.md`](../../docs/pruebas.md).
   capturas ni logs. La carpeta prevista es `docs/evidencias/mobile/`.
 - **APK:** el enlace público a GitHub Releases está `PENDIENTE`. La APK es
   debug y el permiso `INTERNET` solo está en el manifiesto de debug.
-- **HTTP en claro:** falta `network_security_config` (o HTTPS) si Android
-  bloquea la conexión al Gateway de demo.
+- **HTTP en claro:** el APK de pruebas (debug) permite tráfico en claro con
+  `network_security_config` para hablar con el Gateway local; un build de
+  release exigiría HTTPS.
 - **Video de la entrega:** `PENDIENTE`; el guion está en
   [`docs/plan/guion-video-mobile.md`](../../docs/plan/guion-video-mobile.md).
 - **PDF de entrega:** `PENDIENTE`.

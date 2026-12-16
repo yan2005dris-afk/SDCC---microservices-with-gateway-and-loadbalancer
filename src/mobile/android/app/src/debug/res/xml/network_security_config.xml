@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Solo APK de pruebas (debug): la demo habla con el backend local por HTTP en
+  claro (emulador 10.0.2.2, localhost o la IP de LAN de la laptop).
+  El APK de release no incluye este archivo: en producción se exige HTTPS.
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true" />
+</network-security-config>
