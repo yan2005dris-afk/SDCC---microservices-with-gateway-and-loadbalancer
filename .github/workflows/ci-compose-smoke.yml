@@ -37,6 +37,27 @@ jobs:
       - name: Checkout Repository
         uses: actions/checkout@v4
 
+      - name: Pre-cache base images from AWS Public ECR mirror
+        run: |
+          rm -f ~/.docker/config.json
+          IMAGES=(
+            postgres:17
+            rabbitmq:3.13-management
+            eclipse-temurin:21-jdk-jammy
+            eclipse-temurin:21-jre-jammy
+            node:22-alpine
+            nginx:1.27-alpine
+            golang:1.27-alpine
+            python:3.12-slim
+          )
+          for img in "${IMAGES[@]}"; do
+            if docker pull "public.ecr.aws/docker/library/$img"; then
+              docker tag "public.ecr.aws/docker/library/$img" "$img"
+            else
+              echo "Aviso: no se pudo pre-descargar $img desde ECR, se intentará en compose build"
+            fi
+          done
+
       - name: Preparar variables de entorno de ejemplo
         run: cp .env.example .env
 

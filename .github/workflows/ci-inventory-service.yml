@@ -36,5 +36,13 @@ jobs:
       - name: Lint Analysis (Checkstyle)
         run: mvn -f src/pom.xml checkstyle:check -pl inventory-service
 
+      - name: Pre-cache PostgreSQL image from AWS Public ECR mirror
+        run: |
+          rm -f ~/.docker/config.json
+          docker pull public.ecr.aws/docker/library/postgres:15-alpine
+          docker tag public.ecr.aws/docker/library/postgres:15-alpine postgres:15-alpine
+
       - name: Compile and Run Unit + Integration Tests
+        env:
+          TESTCONTAINERS_RYUK_DISABLED: "true"
         run: mvn -f src/pom.xml verify -pl inventory-service

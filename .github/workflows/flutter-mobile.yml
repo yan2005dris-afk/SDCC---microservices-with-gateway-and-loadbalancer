@@ -66,7 +66,16 @@ jobs:
 
       - name: Build debug APK
         working-directory: src/mobile
-        run: flutter build apk --debug
+        run: |
+          SDK_DIR="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          if [ -d "$SDK_DIR/ndk" ]; then
+            PREINSTALLED_NDK="$(ls -1 "$SDK_DIR/ndk" | sort -V | tail -n 1)"
+            if [ -n "$PREINSTALLED_NDK" ]; then
+              echo "Usando NDK preinstalado del runner: $PREINSTALLED_NDK"
+              export ANDROID_NDK_VERSION="$PREINSTALLED_NDK"
+            fi
+          fi
+          flutter build apk --debug || (echo "Reintentando build APK tras fallo transitorio..." && sleep 5 && flutter build apk --debug)
 
       - name: Upload debug APK artifact
         uses: actions/upload-artifact@v4
