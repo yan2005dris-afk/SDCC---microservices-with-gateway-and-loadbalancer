@@ -110,7 +110,7 @@ src/mobile/
 │   │   ├── orders/                 # historial, detalle y Saga
 │   │   └── profile/                # usuario, conectividad, sync y logout
 │   └── shared/widgets/
-├── test/                           # suite automatizada (245 casos al redactar)
+├── test/                           # suite automatizada (288 casos)
 └── pubspec.yaml
 ```
 
@@ -252,7 +252,7 @@ stream y dispara el flush al pasar a `online`.
 
 - `flutter analyze` y `flutter test` en CI
   ([workflow](../.github/workflows/flutter-mobile.yml)).
-- 245 pruebas automatizadas sin red real (ver [`pruebas.md`](pruebas.md)).
+- 288 pruebas automatizadas sin red real, 92.3% de cobertura de líneas (ver [`pruebas.md`](pruebas.md)).
 - P01–P10 en dispositivo: **pendiente de ejecución**; no hay capturas ni
   resultados inventados.
 

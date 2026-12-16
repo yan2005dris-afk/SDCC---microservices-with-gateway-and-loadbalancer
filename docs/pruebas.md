@@ -74,19 +74,19 @@ flutter analyze
 flutter test
 ```
 
-**Resultado actual: 245 pruebas en verde, en 38 archivos, sin red real**
-(última ejecución registrada al redactar este documento; la suite puede seguir
-creciendo). Los repositorios usan dobles y SQLite se ejecuta con
-`sqflite_common_ffi`; no hace falta backend, emulador ni dispositivo. El conteo
-coincidía con los casos declarados en `test/**` en ese momento.
+**Resultado actual: 288 pruebas en verde, en 45 archivos, sin red real**
+(última ejecución registrada; cobertura de líneas global 92.3%). Los
+repositorios usan dobles y SQLite se ejecuta con `sqflite_common_ffi`; no hace
+falta backend, emulador ni dispositivo. El CI exige un mínimo de 80% de
+cobertura.
 
 | Área | Archivos | Casos |
 |---|---|---|
 | `test/app/` (arranque y router) | 2 | 11 |
-| `test/core/` (conectividad, BD, errores, red) | 6 | 35 |
-| `test/data/` (DAOs, modelos, APIs, repositorios, sync) | 11 | 89 |
-| `test/features/` (auth, carrito, catálogo, pedidos, perfil) | 19 | 110 |
-| **Total** | **38** | **245** |
+| `test/core/` (conectividad, BD, errores, red, storage) | 7 | 38 |
+| `test/data/` (DAOs, modelos, APIs, repositorios, sync) | 15 | 105 |
+| `test/features/` (auth, carrito, catálogo, pedidos, perfil) | 21 | 134 |
+| **Total** | **45** | **288** |
 
 Qué cubren, entre otras cosas:
 

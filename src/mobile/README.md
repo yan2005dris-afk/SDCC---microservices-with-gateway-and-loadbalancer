@@ -259,10 +259,10 @@ dispositivo para que otro usuario no vea datos del anterior.
 
 ### Pruebas automáticas (`flutter test`)
 
-Resultado actual: **245 pruebas en verde** en 38 archivos, **sin red real**
-(última ejecución registrada al redactar este documento; la suite puede
-seguir creciendo). Los repositorios y servicios se prueban con dobles y SQLite
-se ejecuta con `sqflite_common_ffi`; no hace falta backend, emulador ni
+Resultado actual: **288 pruebas en verde** en 45 archivos, **sin red real**
+(última ejecución registrada; cobertura de líneas global 92.3% y mínimo de 80%
+exigido en CI). Los repositorios y servicios se prueban con dobles y SQLite se
+ejecuta con `sqflite_common_ffi`; no hace falta backend, emulador ni
 dispositivo.
 
 ```bash
@@ -277,10 +277,10 @@ redactar este documento):
 | Área | Casos |
 |---|---|
 | `app/` (arranque y router) | 11 |
-| `core/` (conectividad, BD, errores, red) | 35 |
-| `data/` (DAOs, modelos, APIs, repositorios, sync) | 89 |
-| `features/` (auth, carrito, catálogo, pedidos, perfil) | 110 |
-| **Total** | **245** |
+| `core/` (conectividad, BD, errores, red, storage) | 38 |
+| `data/` (DAOs, modelos, APIs, repositorios, sync) | 105 |
+| `features/` (auth, carrito, catálogo, pedidos, perfil) | 134 |
+| **Total** | **288** |
 
 ### Pruebas manuales en dispositivo (P01–P10)
 
