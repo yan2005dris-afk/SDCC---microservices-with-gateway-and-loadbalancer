@@ -20,6 +20,19 @@ class AppDatabase {
   /// Versión actual del esquema.
   static const schemaVersion = 1;
 
+  /// Tablas con datos de usuario que se vacían al cerrar sesión (RF12).
+  ///
+  /// Al añadir una tabla nueva hay que sumarla aquí: el logout no debe dejar
+  /// datos del usuario anterior visibles para el siguiente.
+  static const List<String> dataTableNames = [
+    'products',
+    'orders',
+    'order_items',
+    'sagas',
+    'pending_operations',
+    'sync_metadata',
+  ];
+
   final DatabaseFactory _factory;
 
   /// Ruta alternativa de la base (tests o escritorios); `null` usa la del
@@ -55,6 +68,21 @@ class AppDatabase {
     final db = _database;
     _database = null;
     await db?.close();
+  }
+
+  /// Vacía todas las tablas de datos sin borrar el esquema ni la conexión.
+  ///
+  /// Se usa al cerrar sesión (RF12 / issue #56): otro usuario del dispositivo
+  /// no debe ver catálogo, pedidos, cola pendiente ni marcas de sincronización
+  /// del anterior. Se hace en una sola transacción: o queda todo limpio o
+  /// nada cambia.
+  Future<void> clearAllData() async {
+    final db = await database;
+    await db.transaction((txn) async {
+      for (final table in dataTableNames) {
+        await txn.delete(table);
+      }
+    });
   }
 
   Future<void> _onCreate(Database db, int version) async {
