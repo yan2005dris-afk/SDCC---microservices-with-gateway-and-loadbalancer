@@ -32,6 +32,22 @@ CREATE TABLE IF NOT EXISTS order_sagas (
     updated_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
+CREATE TABLE IF NOT EXISTS order_saga_transitions (
+    id BIGSERIAL PRIMARY KEY,
+    order_number VARCHAR(64) NOT NULL,
+    correlation_id VARCHAR(128) NOT NULL,
+    status VARCHAR(40) NOT NULL,
+    current_step VARCHAR(64) NOT NULL,
+    failure_reason TEXT,
+    created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE INDEX IF NOT EXISTS idx_order_saga_transitions_correlation
+ON order_saga_transitions(correlation_id, id);
+
+CREATE INDEX IF NOT EXISTS idx_order_saga_transitions_order
+ON order_saga_transitions(order_number, id);
+
 CREATE TABLE IF NOT EXISTS outbox_events (
     id BIGSERIAL PRIMARY KEY,
     event_id VARCHAR(64) UNIQUE NOT NULL,

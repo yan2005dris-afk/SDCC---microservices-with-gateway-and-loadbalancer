@@ -17,6 +17,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.function.Supplier;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
@@ -46,7 +47,7 @@ public class AvailabilityService {
   private static final String DLQ_QUEUE = "orders.dlq";
 
   private final RestClient restClient;
-  private final EurekaClient eurekaClient;
+  private final ObjectProvider<EurekaClient> eurekaClientProvider;
   private final ExecutorService executor =
       Executors.newFixedThreadPool(
           4,
@@ -69,7 +70,8 @@ public class AvailabilityService {
    * Crea el servicio de disponibilidad.
    *
    * @param restClient cliente HTTP acotado.
-   * @param eurekaClient cliente del registro Eureka.
+   * @param eurekaClientProvider proveedor opcional del registro Eureka (ausente si Eureka está
+   *     deshabilitado en tests).
    * @param eurekaDefaultZone URL del servidor Eureka.
    * @param paymentBaseUrl URL base de payment-service.
    * @param fulfillmentHost host de fulfillment-service.
@@ -81,7 +83,7 @@ public class AvailabilityService {
    */
   public AvailabilityService(
       @Qualifier("monitoringRestClient") RestClient restClient,
-      EurekaClient eurekaClient,
+      ObjectProvider<EurekaClient> eurekaClientProvider,
       @Value("${eureka.client.service-url.defaultZone:http://localhost:8761/eureka/}")
           String eurekaDefaultZone,
       @Value("${sdcc.payment.base-url:http://payment-service:8084}") String paymentBaseUrl,
@@ -92,7 +94,7 @@ public class AvailabilityService {
       @Value("${spring.rabbitmq.virtual-host:/}") String rabbitVhost,
       MonitoringProperties properties) {
     this.restClient = restClient;
-    this.eurekaClient = eurekaClient;
+    this.eurekaClientProvider = eurekaClientProvider;
     this.eurekaDefaultZone = eurekaDefaultZone;
     this.paymentBaseUrl = paymentBaseUrl;
     this.fulfillmentHost = fulfillmentHost;
@@ -156,27 +158,30 @@ public class AvailabilityService {
 
   private List<MonitoringSnapshot.ServiceStatus> checkJava() {
     List<MonitoringSnapshot.ServiceStatus> services = new ArrayList<>();
-    try {
-      Applications applications = eurekaClient.getApplications();
-      for (Application application : applications.getRegisteredApplications()) {
-        for (InstanceInfo instance : application.getInstances()) {
-          String status = instance.getStatus() == InstanceInfo.InstanceStatus.UP ? UP : DOWN;
-          String instanceId =
-              instance.getInstanceId() != null
-                  ? instance.getInstanceId()
-                  : instance.getHostName() + ":" + instance.getPort();
-          services.add(
-              service(
-                  application.getName().toLowerCase(Locale.ROOT),
-                  KIND_JAVA,
-                  instanceId,
-                  status,
-                  null,
-                  "Eureka " + instance.getStatus()));
+    EurekaClient eurekaClient = eurekaClientProvider.getIfAvailable();
+    if (eurekaClient != null) {
+      try {
+        Applications applications = eurekaClient.getApplications();
+        for (Application application : applications.getRegisteredApplications()) {
+          for (InstanceInfo instance : application.getInstances()) {
+            String status = instance.getStatus() == InstanceInfo.InstanceStatus.UP ? UP : DOWN;
+            String instanceId =
+                instance.getInstanceId() != null
+                    ? instance.getInstanceId()
+                    : instance.getHostName() + ":" + instance.getPort();
+            services.add(
+                service(
+                    application.getName().toLowerCase(Locale.ROOT),
+                    KIND_JAVA,
+                    instanceId,
+                    status,
+                    null,
+                    "Eureka " + instance.getStatus()));
+          }
         }
+      } catch (RuntimeException ex) {
+        services.add(down(KIND_JAVA, "eureka-client", message(ex)));
       }
-    } catch (RuntimeException ex) {
-      services.add(down(KIND_JAVA, "eureka-client", message(ex)));
     }
     services.add(checkEurekaServer());
     return services;

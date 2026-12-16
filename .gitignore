@@ -62,7 +62,7 @@ desktop.ini
 # Docker & PostgreSQL data volumes
 pgdata/
 **/pgdata/
-data/
+/data/
 *.data
 
 # Archify and diagram build caches
