@@ -40,3 +40,24 @@ Cada fila representa un check. El estado es exactamente uno de `passed`, `failed
 - S2: los comandos Flutter y la ejecución CI siguen pendientes; este worktree carece de la app y del SDK Flutter, y CI no se ha disparado. La rama objetivo de integración contiene el scaffold de #50.
 - S5: la publicación del Release queda sin verificar deliberadamente, ya que ahora no se puede crear ningún tag ni Release.
 - S7: P01 está bloqueada porque no hay herramientas ADB/dispositivo/emulador accesibles; capturar evidencia real de instalación y apertura cuando haya un dispositivo disponible.
+
+## Resultado de revisión automática y límites
+
+- Auto-review de Pandorx en `job-1797398688526034471` encontró bloqueantes de
+  evidencia, no defectos confirmados de sintaxis o lógica: S2–S4 no tienen una
+  ejecución del workflow/Actions; S5 no tiene ejecución con tag `mobile-v*`;
+  S7 no tiene instalación P01. Estos checks siguen abiertos hasta correrlos en
+  la rama integrada y con un dispositivo disponible.
+- La rama aislada `feat/flutter-ci-release-issue-51` se creó desde una revisión
+  anterior a #50 y no tenía `src/mobile/`; la rama actual de integración sí lo
+  contiene (`7cba1da`). Por eso la validación local del job de CI no se podía
+  ejecutar en el worktree de #51; falta ejecutar CI tras publicar la rama
+  integrada.
+- El rol reviewer independiente de Pandorx fue rechazado al invocarlo desde
+  el orquestador: `the role "reviewer" cannot review its own work`. Tampoco
+  terminó por separado la revisión independiente del worker. Solo se dispone
+  del auto-review de contrato y de la inspección manual del orquestador.
+- Hallazgos menores de hardening del auto-review: las actions usan tags
+  mutables (`@v4`, `@v2`) en vez de SHA completos y los jobs no declaran
+  `timeout-minutes`. No bloquean el alcance funcional acordado, pero pueden
+  endurecerse antes de publicar una Release.
