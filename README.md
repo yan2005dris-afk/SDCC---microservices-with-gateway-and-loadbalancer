@@ -395,6 +395,13 @@ El proyecto incluye suites listas para ejecutar en [tests/http/api-tests.http](t
 - 📄 [Servicio de pagos Python (README)](src/payment-service/README.md)
 - 🎬 [Guion del video demostrativo](docs/plan/GUION_VIDEO.md)
 
+### App móvil Flutter (SDCC Móvil)
+
+La app Android offline-first del reto *Beyond the Browser* vive en
+`src/mobile/`. Su documentación (instalación, APK, arquitectura, estrategia
+offline y pruebas P01–P10) está en
+[`src/mobile/README.md`](src/mobile/README.md).
+
 ---
 
 ## 7. Video Demostrativo
