@@ -11,9 +11,11 @@ import com.distribuidos.order.datasource.RoutedReadExecutor;
 import com.distribuidos.order.dto.OrderSagaResponse;
 import com.distribuidos.order.model.InboxProcessedEvent;
 import com.distribuidos.order.model.OrderSaga;
+import com.distribuidos.order.model.OrderSagaTransition;
 import com.distribuidos.order.model.OutboxEvent;
 import com.distribuidos.order.repository.InboxProcessedEventRepository;
 import com.distribuidos.order.repository.OrderSagaRepository;
+import com.distribuidos.order.repository.OrderSagaTransitionRepository;
 import com.distribuidos.order.repository.OutboxEventRepository;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -30,15 +32,18 @@ class SagaPersistenceServiceTest {
   void recordTransitionPersistsSagaAndOutboxEvent() {
     OrderSagaRepository sagaRepo = mock(OrderSagaRepository.class);
     OutboxEventRepository outboxRepo = mock(OutboxEventRepository.class);
+    OrderSagaTransitionRepository transitionRepo = mock(OrderSagaTransitionRepository.class);
     RoutedReadExecutor readExecutor = mock(RoutedReadExecutor.class);
     PlatformTransactionManager txManager = mock(PlatformTransactionManager.class);
     when(txManager.getTransaction(any())).thenReturn(new SimpleTransactionStatus());
     when(sagaRepo.findByOrderNumber("ORD-1")).thenReturn(Optional.empty());
     when(sagaRepo.saveAndFlush(any(OrderSaga.class))).thenAnswer(inv -> inv.getArgument(0));
     when(outboxRepo.saveAndFlush(any(OutboxEvent.class))).thenAnswer(inv -> inv.getArgument(0));
+    when(transitionRepo.saveAndFlush(any(OrderSagaTransition.class)))
+        .thenAnswer(inv -> inv.getArgument(0));
 
     SagaPersistenceService service =
-        new SagaPersistenceService(sagaRepo, outboxRepo, readExecutor, txManager);
+        new SagaPersistenceService(sagaRepo, outboxRepo, transitionRepo, readExecutor, txManager);
 
     OrderSagaResponse result =
         service.recordTransition(
@@ -53,6 +58,7 @@ class SagaPersistenceServiceTest {
     assertThat(result.status()).isEqualTo("STARTED");
     assertThat(result.terminal()).isFalse();
     verify(sagaRepo).saveAndFlush(any(OrderSaga.class));
+    verify(transitionRepo).saveAndFlush(any(OrderSagaTransition.class));
     verify(outboxRepo).saveAndFlush(any(OutboxEvent.class));
     verify(txManager).commit(any(TransactionStatus.class));
   }

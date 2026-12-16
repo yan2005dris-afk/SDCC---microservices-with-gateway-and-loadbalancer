@@ -90,6 +90,11 @@ package-lock.json
 !docs/evidencias/smoke-develop-final.log
 !docs/evidencias/P01-saga-happy-path.log
 !docs/evidencias/README-commands.log
+!docs/evidencias/P11-ui-create-order.log
+!docs/evidencias/P12-sse-live-updates.log
+!docs/evidencias/P13-concurrency-stock.log
+!docs/evidencias/P14-sse-reconnect.log
+!docs/evidencias/P15-payment-outage.log
 
 # Herramientas locales de agentes IA
 .gemini/

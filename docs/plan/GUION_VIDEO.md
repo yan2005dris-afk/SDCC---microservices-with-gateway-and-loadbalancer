@@ -10,6 +10,27 @@
 | 2:30–4:20 | Andy | Detiene `order-service-1`, observa lecturas y lo restaura. Después detiene `postgres-replica1`, espera la detección del probe, muestra lecturas desde la réplica disponible, lo restaura y verifica salud, WAL y reincorporación. | Durante el fallo de Orders, `X-Instance-Id`; durante el fallo de BD, `X-Database-Node`. Tras restaurar, `docker compose ps`, `pg_stat_replication` `streaming` y una lectura que vuelva a mostrar `REPLICA_1`. Salud Compose no equivale por sí sola a estar en rotación. |
 | 4:20–4:30 | Yandris | Resume las observaciones y límites; recuerda que el enlace se añadirá al README después de validar el acceso. | Sin afirmar garantías no medidas. |
 
+## Adenda técnica (tramo adicional, ~3:00)
+
+Grabar como continuación del video anterior o como bloque independiente. Todo con el stack real y las dos interfaces abiertas en `http://localhost:3000`.
+
+| Tiempo | Responsable | Toma y narración | Señal que debe quedar visible |
+|---|---|---|---|
+| 0:00–0:25 | Allison | Portal de usuario: catálogo → producto → carrito → checkout → historial → detalle de la Saga. | Pedido nuevo en el historial con Saga `COMPLETED` y stock descontado (P11). |
+| 0:25–1:05 | Yandris | Panel `/monitoreo`: disponibilidad Java/Python/Go/RabbitMQ, procesos por estado y colas. Con el panel abierto, crea un pedido desde otra pestaña y deja que las transiciones lleguen solas. | Feed SSE con `STARTED → … → COMPLETED`; indicador «En vivo · SSE»; sin recargar (P12). |
+| 1:05–1:40 | Andy | Concurrencia: deja stock 2 y lanza tres pedidos simultáneos de 2 unidades (`npm run p13`). | 1 pedido creado, 2 rechazos `400`; stock 0; una sola reserva; sin sobreventa (P13). |
+| 1:40–2:10 | Gino | Reconexión: detiene el frontend, crea un pedido mientras está caído y lo vuelve a levantar. | La UI muestra «Reconectando»; al volver, el pedido perdido aparece por replay de `Last-Event-ID` (P14). |
+| 2:10–2:50 | Todos | Caída: con el panel abierto, detiene `payment-service` y lanza pedidos; después lo reinicia y crea uno nuevo. | Panel `DOWN → UP`; Sagas `COMPENSATED`; stock restaurado; pedido nuevo `COMPLETED` (P15). |
+| 2:50–3:00 | Yandris | Cierre: la adenda demuestra interacción real, observabilidad y tolerancia a fallos, no solo servicios. | Enlace a `docs/evidencias/` y al README. |
+
+Los guiones detallados y las aserciones están en `scripts/e2e/`; cada script genera su evidencia:
+
+```bash
+cd scripts/e2e
+npm install
+npm run p11   # y p12, p13, p14, p15 o npm run all
+```
+
 ## Comandos y señales para las tomas de fallo
 
 Ejecutar desde la raíz y con el stack local de pruebas activo:

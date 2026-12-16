@@ -16,6 +16,8 @@ import org.springframework.stereotype.Repository;
 public interface OutboxEventRepository extends JpaRepository<OutboxEvent, Long> {
   List<OutboxEvent> findByAggregateIdOrderByCreatedAtAsc(String aggregateId);
 
+  List<OutboxEvent> findByCorrelationIdOrderByCreatedAtAsc(String correlationId);
+
   List<OutboxEvent> findTop50ByStatusOrderByCreatedAtAsc(OutboxStatus status);
 
   @Lock(LockModeType.PESSIMISTIC_WRITE)

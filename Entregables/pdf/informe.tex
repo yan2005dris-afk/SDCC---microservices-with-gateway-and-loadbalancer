@@ -65,7 +65,7 @@
 \renewcommand{\footrulewidth}{0.4pt}
 \renewcommand{\headrule}{\hbox to\headwidth{\color{UPSEBlue}\leaders\hrule height \headrulewidth\hfill}}
 \fancyhead[L]{\small\color{UPSEBlue}\textbf{UPSE · Aplicaciones Distribuidas}}
-\fancyhead[R]{\small\color{gray}Informe de pruebas P01--P08}
+\fancyhead[R]{\small\color{gray}Informe de pruebas P01--P15}
 \fancyfoot[L]{\footnotesize\color{gray}SDCC --- Microservicios con Gateway y LoadBalancer}
 \fancyfoot[R]{\small\color{UPSEBlue}\textbf{Página \thepage}}
 
@@ -147,7 +147,7 @@
   {\large\bfseries\color{AccentCyan} APLICACIONES DISTRIBUIDAS}\\[1.8em]
 
   {\huge\bfseries\color{DarkNavy} Microservicios con Descubrimiento Dinámico, Balanceo de Carga y Persistencia Replicada}\\[1em]
-  {\Large\color{UPSEBlue}\bfseries Informe Experimental de Pruebas P01 a P08}\\[2.5em]
+  {\Large\color{UPSEBlue}\bfseries Informe Experimental de Pruebas P01 a P15}\\[2.5em]
 
   \begin{tcolorbox}[
     enhanced,
@@ -209,7 +209,10 @@ es dueño de su propia base de datos (\texttt{orders\_db} e
 \paragraph{Alcance.} Se ejecutaron los ocho escenarios obligatorios
 (P01--P08): descubrimiento, balanceo HTTP, fallo de instancia, comunicación
 entre servicios, enrutamiento de base de datos, fallo de réplica,
-consistencia de lectura y recuperación de réplica. Las verificaciones
+consistencia de lectura y recuperación de réplica. La adenda técnica añade
+P09--P15 (gRPC de fulfillment, caída del servicio Go, interfaz web, SSE,
+concurrencia, reconexión y caída de pagos), documentados en la
+sección~\ref{adenda}. Las verificaciones
 complementarias (colecciones de solicitudes, pruebas automatizadas,
 documentación) se resumen en el Anexo~\ref{anexo-verificaciones}.
 
@@ -439,6 +442,41 @@ repositorio.
 \item \textbf{Análisis:} una réplica es apta si está en recuperación, en \texttt{streaming} y con lag $\le$ 5\,s; reingresa tras 2 sondeos consecutivos correctos (\texttt{rejoin-threshold}). Esto explica los $\sim$7\,s: arranque de PostgreSQL, reconexión WAL y dos sondeos de 2\,s.
 \end{itemize}
 
+
+\section{Escenarios de la adenda técnica (P09--P15)}\label{adenda}
+
+La adenda incorpora la interfaz web y el panel de monitoreo como parte de la
+evaluación. P09 y P10 corresponden al servicio Go de fulfillment documentado
+en su PDD (gRPC real, idempotencia y caída/recuperación). P11--P15 se
+ejecutaron sobre el stack real el 2026-12-10 con los scripts de
+\texttt{scripts/e2e/}, que fallan con código distinto de cero si una aserción
+no se cumple.
+
+\begin{center}
+\renewcommand{\arraystretch}{1.25}
+\small
+\begin{tabular}{>{\bfseries}l p{0.47\textwidth} p{0.22\textwidth}}
+\toprule
+\textbf{Prueba} & \textbf{Resultado observado} & \textbf{Evidencia} \\
+\midrule
+P09 & Reintento idempotente de \texttt{PrepareOrder} con el mismo \texttt{fulfillment\_id}; fila en \texttt{fulfillment\_db}; contratos Pact V4 en verde. & PDD fulfillment gRPC \\
+P10 & Fulfillment detenido: la orden compensa sin fila falsa; al reiniciar, health \texttt{SERVING} y nueva orden confirmada. & PDD fulfillment gRPC \\
+P11 & Pedido creado desde la UI; historial visible; Saga \texttt{COMPLETED}; stock 29 $\to$ 28. & \evid{P11-ui-create-order.log} \\
+P12 & Transiciones \texttt{STARTED} $\to$ \dots{} $\to$ \texttt{COMPLETED} recibidas por SSE sin polling del cliente. & \evid{P12-sse-live-updates.log} \\
+P13 & Stock 2 y tres pedidos concurrentes de 2 unidades: HTTP 201, 400, 400; stock final 0; una sola reserva; sin negativos. & \evid{P13-concurrency-stock.log} \\
+P14 & Frontend detenido: un pedido creado durante el corte aparece al reconectar por replay de \texttt{Last-Event-ID}. & \evid{P14-sse-reconnect.log} \\
+P15 & Pago detenido: dos pedidos terminan \texttt{COMPENSATED}, stock restaurado (40 $\to$ 40); tras reiniciar, panel \texttt{UP} y pedido nuevo \texttt{COMPLETED}. & \evid{P15-payment-outage.log} \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\noindent Las capturas del portal y del panel están en
+\texttt{docs/evidencias/screenshots/}. La comunicación reactiva usa SSE
+(Server-Sent Events): el flujo de estados es unidireccional, \texttt{EventSource}
+reconecta automáticamente reenviando \texttt{Last-Event-ID} y el navegador
+nunca se conecta a RabbitMQ ni a los servicios internos, solo al Gateway. Las
+transiciones se persisten en \texttt{order\_saga\_transitions} y un poller del
+servidor las reparte entre las conexiones abiertas de ambas instancias.
 
 \section{Verificación sobre la versión final}\label{verificacion-final}
 

@@ -7,9 +7,11 @@ import com.distribuidos.order.datasource.RoutedResult;
 import com.distribuidos.order.datasource.RoutingContextHolder;
 import com.distribuidos.order.dto.OrderSagaResponse;
 import com.distribuidos.order.model.OrderSaga;
+import com.distribuidos.order.model.OrderSagaTransition;
 import com.distribuidos.order.model.OutboxEvent;
 import com.distribuidos.order.model.OutboxStatus;
 import com.distribuidos.order.repository.OrderSagaRepository;
+import com.distribuidos.order.repository.OrderSagaTransitionRepository;
 import com.distribuidos.order.repository.OutboxEventRepository;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
@@ -33,6 +35,7 @@ public class SagaPersistenceService {
 
   private final OrderSagaRepository sagaRepository;
   private final OutboxEventRepository outboxRepository;
+  private final OrderSagaTransitionRepository transitionRepository;
   private final RoutedReadExecutor readExecutor;
   private final TransactionTemplate writeTransaction;
 
@@ -41,16 +44,19 @@ public class SagaPersistenceService {
    *
    * @param sagaRepository repositorio de estados de Saga.
    * @param outboxRepository repositorio de eventos Outbox.
+   * @param transitionRepository repositorio de transiciones históricas.
    * @param readExecutor executor de lecturas enrutadas.
    * @param transactionManager gestor de transacciones.
    */
   public SagaPersistenceService(
       OrderSagaRepository sagaRepository,
       OutboxEventRepository outboxRepository,
+      OrderSagaTransitionRepository transitionRepository,
       RoutedReadExecutor readExecutor,
       PlatformTransactionManager transactionManager) {
     this.sagaRepository = sagaRepository;
     this.outboxRepository = outboxRepository;
+    this.transitionRepository = transitionRepository;
     this.readExecutor = readExecutor;
     this.writeTransaction = new TransactionTemplate(transactionManager);
   }
@@ -118,6 +124,15 @@ public class SagaPersistenceService {
             saga.setFailureReason(failureReason);
             saga.setUpdatedAt(now);
             OrderSaga savedSaga = sagaRepository.saveAndFlush(saga);
+
+            OrderSagaTransition transition = new OrderSagaTransition();
+            transition.setOrderNumber(orderNumber);
+            transition.setCorrelationId(correlationId);
+            transition.setStatus(status.name());
+            transition.setCurrentStep(currentStep);
+            transition.setFailureReason(failureReason);
+            transition.setCreatedAt(now);
+            transitionRepository.saveAndFlush(transition);
 
             if (outboxMessage != null) {
               OutboxEvent event = new OutboxEvent();

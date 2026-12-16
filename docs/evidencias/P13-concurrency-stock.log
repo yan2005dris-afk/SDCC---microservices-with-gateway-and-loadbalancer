@@ -1,0 +1,19 @@
+# P13-concurrency-stock.log
+# Ejecutado: 2026-12-10T12:37:30.363Z
+
+  [OK]   inventario responde para PROD-003
+[2026-12-10T12:37:30.436Z] estado inicial PROD-003: stock=100 reserved=0
+[2026-12-10T12:37:30.556Z] setup SQL: stock=2, reserved_stock=0 (recurso limitado)
+[2026-12-10T12:37:30.794Z] resultados HTTP: 400, 201, 400
+  [OK]   exactamente un pedido se creó
+  [OK]   los otros dos se rechazaron
+  [OK]   los rechazos son 400 por stock insuficiente
+  [OK]   stock final 0 (0)
+  [OK]   reservedStock final 2 (2)
+[2026-12-10T12:37:30.895Z] movimientos nuevos: RESERVATION:1
+  [OK]   una sola reserva registrada (sin duplicados)
+  [OK]   no hubo liberaciones: no se reservó de más
+  [OK]   la Saga ganadora terminó COMPLETED (COMPLETED)
+  [OK]   ningún stock negativo en la base
+[2026-12-10T12:37:31.000Z] P13 OK: 3 solicitudes concurrentes, 1 ganadora (ORD-70B860ED13DCD6705F51F6E1), sin sobreventa
+[2026-12-10T12:37:31.094Z] estado de inventario restaurado al inicial

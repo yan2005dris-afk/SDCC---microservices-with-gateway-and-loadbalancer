@@ -8,6 +8,7 @@ import { SceneAndyFailover } from "./SceneAndyFailover";
 import { VideoGinoFull } from "./VideoGinoFull";
 import { SceneYandrisGrpcPact } from "./SceneYandrisGrpcPact";
 import { MemberIntro, EVENT_INTROS } from "./MemberIntro";
+import { SceneGinoEventDriven } from "./SceneGinoEventDriven";
 
 /** Intros de los 4 tramos del video event-driven (5 s cada una = 20 s). */
 export const IntrosEventDriven: React.FC = () => {
@@ -184,6 +185,15 @@ export const RemotionVideo: React.FC = () => {
         id="IntrosEventDriven"
         component={IntrosEventDriven}
         durationInFrames={600}
+        fps={30}
+        width={1920}
+        height={1080}
+      />
+
+      <Composition
+        id="GinoEventDriven"
+        component={SceneGinoEventDriven}
+        durationInFrames={4500}
         fps={30}
         width={1920}
         height={1080}

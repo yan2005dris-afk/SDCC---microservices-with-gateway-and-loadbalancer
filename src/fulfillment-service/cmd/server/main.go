@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log"
 	"net"
+	"net/http"
 	"os"
 	"os/signal"
 	"strconv"
@@ -127,19 +128,37 @@ func serve(ctx context.Context, dependencies *runtimeDependencies, address strin
 		return fmt.Errorf("listen on %s: %w", address, err)
 	}
 	defer listener.Close()
+
+	// Endpoint HTTP de salud para el panel de monitoreo (sin publicarlo en el host).
+	healthAddress := os.Getenv("HEALTH_HTTP_ADDR")
+	if healthAddress == "" {
+		healthAddress = ":9091"
+	}
+	healthServer := &http.Server{Addr: healthAddress, Handler: healthHandler()}
+	healthDone := make(chan error, 1)
+	go func() { healthDone <- healthServer.ListenAndServe() }()
+	defer healthServer.Close()
+
 	server := grpc.NewServer(dependencies.service)
 	consumerDone := make(chan error, 1)
 	go func() { consumerDone <- dependencies.consumer.Run(ctx) }()
 	serverDone := make(chan error, 1)
 	go func() { serverDone <- server.Serve(listener) }()
 	go runOutboxDispatcher(ctx, dependencies.service)
-	log.Printf("fulfillment-service listening on %s", address)
+	log.Printf("fulfillment-service listening on %s (health %s)", address, healthAddress)
 
 	select {
 	case <-ctx.Done():
 		server.SetNotServing()
 		server.GracefulStop()
 		return ctx.Err()
+	case err := <-healthDone:
+		server.SetNotServing()
+		server.Stop()
+		if err != nil && !errors.Is(err, http.ErrServerClosed) {
+			return fmt.Errorf("serve health endpoint: %w", err)
+		}
+		return nil
 	case err := <-serverDone:
 		server.SetNotServing()
 		if err != nil {
@@ -155,6 +174,18 @@ func serve(ctx context.Context, dependencies *runtimeDependencies, address strin
 		server.GracefulStop()
 		return err
 	}
+}
+
+// healthHandler expone /healthz mientras el proceso sirve; el panel de monitoreo
+// lo consulta para saber si fulfillment-service (Go) está disponible.
+func healthHandler() http.Handler {
+	mux := http.NewServeMux()
+	mux.HandleFunc("/healthz", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write([]byte(`{"status":"ok"}`))
+	})
+	return mux
 }
 
 func runOutboxDispatcher(ctx context.Context, service *app.Service) {
