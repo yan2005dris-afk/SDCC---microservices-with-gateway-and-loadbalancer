@@ -40,9 +40,29 @@ jobs:
         working-directory: src/mobile
         run: flutter analyze
 
-      - name: Test
+      - name: Test with coverage
         working-directory: src/mobile
-        run: flutter test
+        run: flutter test --coverage
+
+      - name: Check coverage threshold
+        working-directory: src/mobile
+        run: |
+          awk -F: '/^LF:/{lf+=$2} /^LH:/{lh+=$2} END {
+            pct = lf ? lh * 100 / lf : 0;
+            printf "Cobertura global: %.1f%% (%d/%d líneas)\n", pct, lh, lf;
+            if (pct < 80) {
+              printf "Por debajo del umbral mínimo de 80%%\n";
+              exit 1;
+            }
+          }' coverage/lcov.info
+
+      - name: Upload coverage artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: sdcc-mobile-coverage
+          path: src/mobile/coverage/lcov.info
+          if-no-files-found: error
+          retention-days: 7
 
       - name: Build debug APK
         working-directory: src/mobile

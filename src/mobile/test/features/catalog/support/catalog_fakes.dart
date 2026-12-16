@@ -41,10 +41,17 @@ class FakeProductRepository implements ProductRepository {
   /// debe sobrevivir a un fallo inesperado).
   Object? refreshError;
 
+  /// Si no es `null`, [watchProducts] falla al suscribirse.
+  Object? watchError;
+
+  int watchCalls = 0;
   int refreshCalls = 0;
 
   @override
   Stream<ProductsState> watchProducts() async* {
+    watchCalls++;
+    final failure = watchError;
+    if (failure != null) throw failure;
     yield _current;
     yield* _updates.stream;
   }

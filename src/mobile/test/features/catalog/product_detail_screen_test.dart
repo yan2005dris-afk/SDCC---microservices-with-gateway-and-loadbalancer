@@ -5,6 +5,8 @@ import 'package:sdcc_mobile/core/error/app_exception.dart';
 import 'package:sdcc_mobile/data/models/product.dart';
 import 'package:sdcc_mobile/data/repositories/data_source.dart';
 import 'package:sdcc_mobile/data/repositories/product_repository.dart';
+import 'package:sdcc_mobile/features/catalog/application/catalog_providers.dart';
+import 'package:sdcc_mobile/features/catalog/presentation/product_detail_screen.dart';
 
 import 'support/catalog_fakes.dart';
 
@@ -130,5 +132,64 @@ void main() {
       findsOneWidget,
     );
     expect(find.text('Reintentar'), findsOneWidget);
+  });
+
+  testWidgets('si agregar al carrito falla avisa y deja reintentar', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      buildDetailApp(
+        productCode: laptop.productCode,
+        state: AsyncValue.data(catalogWith(const [laptop])),
+        onAddToCart: (_, __) async => throw StateError('sin almacén'),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const Key('product_add_to_cart_button')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('No se pudo agregar al carrito.'), findsOneWidget);
+    final button = tester.widget<FilledButton>(
+      find.byKey(const Key('product_add_to_cart_button')),
+    );
+    expect(button.onPressed, isNotNull);
+  });
+
+  testWidgets('«Volver al catálogo» sale del detalle', (tester) async {
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          productsStateProvider.overrideWithValue(
+            AsyncValue.data(catalogWith(const [laptop])),
+          ),
+        ],
+        child: MaterialApp(
+          home: Builder(
+            builder: (context) => Scaffold(
+              body: TextButton(
+                onPressed: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) =>
+                        const ProductDetailScreen(productCode: 'PROD-404'),
+                  ),
+                ),
+                child: const Text('abrir detalle'),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    await tester.tap(find.text('abrir detalle'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('product_detail_not_found')), findsOneWidget);
+
+    await tester.tap(find.text('Volver al catálogo'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('abrir detalle'), findsOneWidget);
+    expect(find.byKey(const Key('product_detail_not_found')), findsNothing);
   });
 }

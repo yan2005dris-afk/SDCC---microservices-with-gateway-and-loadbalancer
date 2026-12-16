@@ -232,5 +232,19 @@ void main() {
       await pumpEventQueue();
       expect(container.read(authControllerProvider).value, isNull);
     });
+
+    test('forceLogout limpia el dispositivo sin llamar al backend', () async {
+      tokenStore.token = fakeJwt(
+        expiresAt: DateTime.now().add(const Duration(hours: 1)),
+      );
+      final container = createContainer();
+      await container.read(authControllerProvider.future);
+
+      await container.read(authControllerProvider.notifier).forceLogout();
+
+      expect(api.logoutCalls, 0);
+      expect(cleaner.clearCalls, 1);
+      expect(container.read(authControllerProvider).value, isNull);
+    });
   });
 }

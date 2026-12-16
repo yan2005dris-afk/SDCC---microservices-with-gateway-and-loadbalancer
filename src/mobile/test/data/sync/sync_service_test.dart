@@ -87,6 +87,9 @@ class _FakeConnectivity implements ConnectivityService {
   final _controller = StreamController<ConnectionStatus>.broadcast();
   int checks = 0;
 
+  /// Si no es null, [checkNow] lanza este error (comprobación inicial rota).
+  Object? checkError;
+
   @override
   ConnectionStatus get current => _current;
 
@@ -96,6 +99,8 @@ class _FakeConnectivity implements ConnectivityService {
   @override
   Future<ConnectionStatus> checkNow() async {
     checks++;
+    final error = checkError;
+    if (error != null) throw error;
     return _current;
   }
 
@@ -238,6 +243,82 @@ void main() {
     expect(stored.attempts, 1);
   });
 
+  test('un 401 al enviar se marca fallido y no se reintenta', () async {
+    await dao.enqueue(operation(key: 'key-401'));
+    api.failures.add(const UnauthorizedException());
+
+    await service.syncNow(retryFailed: false);
+
+    expect(api.calls, 1);
+    expect(waits, isEmpty);
+    final stored = (await dao.listPending()).single;
+    expect(stored.lastError, contains('sesión'));
+  });
+
+  test('un 429 se reintenta con backoff en vez de darse por rechazado',
+      () async {
+    await dao.enqueue(operation(key: 'key-429'));
+    api.failures.add(
+      const RejectedException('Demasiadas peticiones', statusCode: 429),
+    );
+
+    await service.syncNow();
+
+    expect(waits, [const Duration(seconds: 2)]);
+    expect(api.calls, 2);
+    expect(await dao.count(), 0);
+  });
+
+  test('si se pierde la conexión durante el backoff conserva la operación',
+      () async {
+    await dao.enqueue(operation(key: 'key-lost'));
+    api.failures.add(const NetworkException());
+
+    final offlineService = SyncService(
+      pendingOperations: dao,
+      connectivity: connectivity,
+      orderApi: api,
+      delay: (duration) async {
+        waits.add(duration);
+        connectivity.emit(ConnectionStatus.offlineDevice);
+      },
+    );
+    addTearDown(offlineService.dispose);
+
+    await offlineService.syncNow();
+
+    expect(api.calls, 1);
+    expect(waits, [const Duration(seconds: 2)]);
+    expect(await dao.count(), 1);
+  });
+
+  test('un error de la comprobación inicial no rompe start()', () async {
+    connectivity.emit(ConnectionStatus.offlineDevice);
+    connectivity.checkError = StateError('sin plugin de conectividad');
+
+    service.start();
+    await pumpEventQueue();
+
+    expect(service.currentStatus.syncing, isFalse);
+  });
+
+  test('un fallo inesperado del flush automático se publica sin romper',
+      () async {
+    final failingDao = _FailingPendingDao(await appDatabase.database);
+    final autoService = SyncService(
+      pendingOperations: failingDao,
+      connectivity: connectivity,
+      orderApi: api,
+    );
+    addTearDown(autoService.dispose);
+
+    autoService.start(); // online: lanza el flush automático
+    await waitUntil(() => autoService.currentStatus.lastError != null);
+
+    expect(autoService.currentStatus.lastError, contains('cola rota'));
+    expect(autoService.currentStatus.syncing, isFalse);
+  });
+
   test('el flush manual sí puede reintentar una operación rechazada', () async {
     await dao.enqueue(operation(key: 'key-422'));
     api.failures.add(const RejectedException('Stock insuficiente'));
@@ -342,4 +423,16 @@ void main() {
       );
     },
   );
+}
+
+/// DAO cuya consulta de la cola falla: simula un fallo inesperado del flush.
+class _FailingPendingDao extends PendingOperationDao {
+  _FailingPendingDao(super.database);
+
+  @override
+  Stream<List<PendingOperation>> watchPending() => const Stream.empty();
+
+  @override
+  Future<List<PendingOperation>> listPending() async =>
+      throw StateError('cola rota');
 }

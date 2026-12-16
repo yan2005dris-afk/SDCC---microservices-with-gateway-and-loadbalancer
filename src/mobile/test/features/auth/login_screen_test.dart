@@ -127,4 +127,38 @@ void main() {
     expect(tokenStore.token, session.token);
     expect(preferences.user, session.user);
   });
+
+  testWidgets('Enter en la contraseña envía el formulario', (tester) async {
+    api.loginResult = fakeSession();
+    await tester.pumpWidget(buildApp());
+    await tester.pumpAndSettle();
+
+    await fillCredentials(tester);
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+
+    expect(api.loginCalls, 1);
+  });
+
+  testWidgets('el botón de visibilidad alterna la contraseña', (tester) async {
+    await tester.pumpWidget(buildApp());
+    await tester.pumpAndSettle();
+
+    TextField passwordField() => tester.widget<TextField>(
+      find.descendant(
+        of: find.byKey(const Key('login_password_field')),
+        matching: find.byType(TextField),
+      ),
+    );
+
+    expect(passwordField().obscureText, isTrue);
+
+    await tester.tap(find.byTooltip('Mostrar contraseña'));
+    await tester.pump();
+    expect(passwordField().obscureText, isFalse);
+
+    await tester.tap(find.byTooltip('Ocultar contraseña'));
+    await tester.pump();
+    expect(passwordField().obscureText, isTrue);
+  });
 }

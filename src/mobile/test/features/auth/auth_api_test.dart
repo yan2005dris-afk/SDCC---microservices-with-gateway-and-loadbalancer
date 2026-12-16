@@ -169,5 +169,27 @@ void main() {
       expect(adapter.requests.single.method, 'POST');
       expect(adapter.requests.single.path, HttpAuthApi.logoutPath);
     });
+
+    test('me con error del servidor se traduce a ServerException', () async {
+      final (:dio, adapter: _) = _dioWith(
+        (_) => _json(503, {'error': 'caído'}),
+      );
+
+      await expectLater(HttpAuthApi(dio).me(), throwsA(isA<ServerException>()));
+    });
+
+    test('logout sin red se traduce a NetworkException', () async {
+      final (:dio, adapter: _) = _dioWith(
+        (options) => throw DioException(
+          requestOptions: options,
+          type: DioExceptionType.connectionError,
+        ),
+      );
+
+      await expectLater(
+        HttpAuthApi(dio).logout(),
+        throwsA(isA<NetworkException>()),
+      );
+    });
   });
 }

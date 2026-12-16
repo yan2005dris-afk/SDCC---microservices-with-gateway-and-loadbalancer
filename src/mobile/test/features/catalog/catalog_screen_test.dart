@@ -185,6 +185,26 @@ void main() {
     expect(find.byKey(const Key('catalog_retry_button')), findsOneWidget);
   });
 
+  testWidgets('reintentar tras un error vuelve a suscribirse y recupera', (
+    tester,
+  ) async {
+    final repository = FakeProductRepository(
+      initial: const ProductsState(items: [laptop], source: DataSource.remote),
+    )..watchError = const NetworkException();
+    addTearDown(repository.dispose);
+
+    await tester.pumpWidget(buildCatalogApp(repository: repository));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('catalog_error')), findsOneWidget);
+
+    repository.watchError = null;
+    await tester.tap(find.byKey(const Key('catalog_retry_button')));
+    await tester.pumpAndSettle();
+
+    expect(repository.watchCalls, greaterThan(1));
+    expect(find.text('Laptop Pro 16'), findsOneWidget);
+  });
+
   testWidgets('deslizar hacia abajo refresca el catálogo', (tester) async {
     final repository = FakeProductRepository(
       initial: ProductsState(

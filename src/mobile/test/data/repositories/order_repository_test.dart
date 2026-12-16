@@ -296,6 +296,84 @@ void main() {
       },
     );
 
+    test('408: el Gateway pide reintento y se encola como pendiente',
+        () async {
+      remote.createError = const RejectedException(
+        'El servidor tardó demasiado.',
+        statusCode: 408,
+      );
+
+      final result = await repository.createOrder(
+        productCode: 'PROD-001',
+        quantity: 1,
+      );
+
+      expect(result, isA<OrderPending>());
+      expect(await pendingOperationDao.count(), 1);
+    });
+
+    test('429: límite de peticiones se encola en vez de rechazarse',
+        () async {
+      remote.createError = const RejectedException(
+        'Demasiadas peticiones.',
+        statusCode: 429,
+      );
+
+      final result = await repository.createOrder(
+        productCode: 'PROD-001',
+        quantity: 1,
+      );
+
+      expect(result, isA<OrderPending>());
+      expect(await pendingOperationDao.count(), 1);
+    });
+
+    test('401: rechazo definitivo con el mensaje de sesión y sin encolar',
+        () async {
+      remote.createError = const UnauthorizedException();
+
+      final result = await repository.createOrder(
+        productCode: 'PROD-001',
+        quantity: 1,
+      );
+
+      expect(result, isA<OrderRejected>());
+      expect((result as OrderRejected).message, contains('sesión'));
+      expect(await pendingOperationDao.count(), 0);
+    });
+
+    test('timeout del Gateway: se encola, nunca se reporta éxito', () async {
+      remote.createError = TimeoutException('sin respuesta');
+
+      final result = await repository.createOrder(
+        productCode: 'PROD-001',
+        quantity: 1,
+      );
+
+      expect(result, isA<OrderPending>());
+      expect(await pendingOperationDao.count(), 1);
+    });
+
+    test('sin generador inyectado usa claves de idempotencia únicas',
+        () async {
+      await repository.dispose();
+      repository = OrderRepositoryImpl(
+        orders: orderDao,
+        syncMetadata: syncMetadataDao,
+        pendingOperations: pendingOperationDao,
+        remoteApi: remote,
+      );
+      remote.createError = const NetworkException();
+
+      await repository.createOrder(productCode: 'PROD-001', quantity: 1);
+      await repository.createOrder(productCode: 'PROD-001', quantity: 1);
+
+      final stored = await pendingOperationDao.listPending();
+      expect(stored, hasLength(2));
+      expect(stored.map((operation) => operation.idempotencyKey).toSet(),
+          hasLength(2));
+    });
+
     test('sin red: encola sin llamar al remoto', () async {
       await repository.dispose();
       repository = OrderRepositoryImpl(
