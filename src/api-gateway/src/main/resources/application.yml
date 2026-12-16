@@ -84,6 +84,30 @@ spring:
                   factor: 2
                   basedOnPreviousValue: false
 
+        # Ruta 3: Microservicio de Autenticación (JWT) con Circuit Breaker y LoadBalancer
+        - id: auth-service-route
+          uri: lb://auth-service
+          predicates:
+            - Path=/api/auth/**
+          filters:
+            - name: CircuitBreaker
+              args:
+                name: authCircuitBreaker
+                fallbackUri: forward:/fallback/auth
+            # Solo GET (idempotente): reintentar un login POST repetiría la emisión de tokens.
+            - name: Retry
+              args:
+                retries: 2
+                methods: GET
+                series:
+                statuses: BAD_GATEWAY, SERVICE_UNAVAILABLE
+                exceptions: java.io.IOException
+                backoff:
+                  firstBackoff: 50ms
+                  maxBackoff: 200ms
+                  factor: 2
+                  basedOnPreviousValue: false
+
         # OpenAPI / Swagger UI Docs por microservicio
         - id: order-service-docs
           uri: lb://order-service
@@ -116,6 +140,8 @@ resilience4j:
       orderCircuitBreaker:
         base-config: default
       inventoryCircuitBreaker:
+        base-config: default
+      authCircuitBreaker:
         base-config: default
   timelimiter:
     configs:

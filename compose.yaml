@@ -208,6 +208,8 @@ services:
         condition: service_healthy
       inventory-service:
         condition: service_healthy
+      auth-service:
+        condition: service_healthy
     networks:
       - sdcc-network
 
@@ -374,6 +376,51 @@ services:
       - SPRING_PROFILES_ACTIVE=docker
     healthcheck:
       test: ["CMD", "curl", "-fs", "http://localhost:8082/actuator/health/readiness"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      # Arranque de la JVM: en frío y con todo el clúster iniciando a la vez se midieron 130 s.
+      # Los fallos dentro de este margen no cuentan y el servicio pasa a healthy en cuanto responde.
+      start_period: 180s
+    # Reinicia si el proceso cae; un "docker stop" manual se respeta (P03).
+    restart: unless-stopped
+    depends_on:
+      postgres-primary:
+        condition: service_healthy
+      eureka-server:
+        condition: service_healthy
+    networks:
+      - sdcc-network
+
+  # ---------------------------------------------------------------------------
+  # MICROSERVICIO: AUTH SERVICE (JWT + BCrypt)
+  # ---------------------------------------------------------------------------
+  auth-service:
+    build:
+      context: ./src
+      dockerfile: auth-service/Dockerfile
+    container_name: auth-service
+    logging: *default-logging
+    # Margen para el apagado ordenado (≤20 s) antes de que Docker envíe SIGKILL.
+    stop_grace_period: 30s
+    ports:
+      - "${AUTH_HTTP_PORT:-8085}:8085"
+    environment:
+      - SERVER_PORT=8085
+      - INSTANCE_ID=auth-service:8085
+      - EUREKA_CLIENT_SERVICEURL_DEFAULTZONE=http://eureka-server:8761/eureka/
+      - DB_URL=jdbc:postgresql://postgres-primary:5432/auth_db
+      - DB_USER=${POSTGRES_USER:-admin}
+      - DB_PASSWORD=${POSTGRES_PASSWORD:-admin_demo_change_me}
+      # Valores ficticios por defecto: en un entorno real se definen en .env.
+      - AUTH_JWT_SECRET=${AUTH_JWT_SECRET:-sdcc_demo_jwt_secret_change_me_32_chars_min}
+      - AUTH_TOKEN_TTL=${AUTH_TOKEN_TTL:-PT8H}
+      - AUTH_DEMO_EMAIL=${AUTH_DEMO_EMAIL:-demo@sdcc.local}
+      - AUTH_DEMO_PASSWORD=${AUTH_DEMO_PASSWORD:-demo_password_change_me}
+      - AUTH_DEMO_DISPLAY_NAME=${AUTH_DEMO_DISPLAY_NAME:-Usuario Demo}
+      - SPRING_PROFILES_ACTIVE=docker
+    healthcheck:
+      test: ["CMD", "curl", "-fs", "http://localhost:8085/actuator/health/readiness"]
       interval: 10s
       timeout: 5s
       retries: 3

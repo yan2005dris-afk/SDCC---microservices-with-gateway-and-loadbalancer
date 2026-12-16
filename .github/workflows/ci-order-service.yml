@@ -45,7 +45,19 @@ jobs:
       - name: Lint Analysis (Checkstyle)
         run: mvn -f src/pom.xml checkstyle:check -pl order-service
 
+      # Pre-descarga desde el mirror oficial de AWS Public ECR para evitar 401/429 de Docker Hub,
+      # y desactiva Ryuk en runners efímeros de CI.
+      - name: Pre-cache PostgreSQL images from AWS Public ECR mirror
+        run: |
+          rm -f ~/.docker/config.json
+          for img in postgres:17 postgres:17-alpine; do
+            docker pull "public.ecr.aws/docker/library/$img"
+            docker tag "public.ecr.aws/docker/library/$img" "$img"
+          done
+
       # verify = tests unitarios (surefire) + integración con PostgreSQL real vía
       # Testcontainers (failsafe, *IT). Docker está disponible en ubuntu-latest.
       - name: Compile, Unit and Integration Tests
+        env:
+          TESTCONTAINERS_RYUK_DISABLED: "true"
         run: mvn -f src/pom.xml verify -pl order-service

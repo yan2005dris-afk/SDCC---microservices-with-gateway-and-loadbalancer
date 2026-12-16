@@ -1,0 +1,62 @@
+server:
+  port: ${SERVER_PORT:8085}
+  shutdown: graceful
+
+spring:
+  application:
+    name: auth-service
+  lifecycle:
+    timeout-per-shutdown-phase: 20s
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/auth_db}
+    username: ${DB_USER:admin}
+    password: ${DB_PASSWORD:admin_demo_change_me}
+    driver-class-name: org.postgresql.Driver
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: update
+    show-sql: false
+    properties:
+      hibernate:
+        dialect: org.hibernate.dialect.PostgreSQLDialect
+
+eureka:
+  client:
+    service-url:
+      defaultZone: ${EUREKA_CLIENT_SERVICEURL_DEFAULTZONE:http://localhost:8761/eureka/}
+    fetch-registry: true
+    register-with-eureka: true
+  instance:
+    prefer-ip-address: true
+    instance-id: ${INSTANCE_ID:${spring.application.name}:${server.port}}
+
+auth:
+  jwt:
+    # Secreto HS256 (mínimo 32 caracteres). El valor por defecto es ficticio: en
+    # cualquier entorno real se sobreescribe con AUTH_JWT_SECRET.
+    secret: ${AUTH_JWT_SECRET:sdcc_demo_jwt_secret_change_me_32_chars_min}
+    # Duración del token: ISO-8601 (PT8H) o formato corto de Spring (8h).
+    ttl: ${AUTH_TOKEN_TTL:PT8H}
+  demo-user:
+    # Usuario de demostración creado al arrancar; la contraseña se hashea en runtime.
+    email: ${AUTH_DEMO_EMAIL:demo@sdcc.local}
+    password: ${AUTH_DEMO_PASSWORD:demo_password_change_me}
+    display-name: ${AUTH_DEMO_DISPLAY_NAME:Usuario Demo}
+
+logging:
+  pattern:
+    # Contexto de cada línea: correlación (Gateway) e instancia que atendió la petición.
+    level: "%5p [cid=%X{correlationId:-} inst=%X{instanceId:-}]"
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics
+  endpoint:
+    health:
+      show-details: always
+      # /actuator/health/readiness decide si la instancia recibe tráfico (Gateway y Docker).
+      probes:
+        enabled: true

@@ -1,8 +1,13 @@
 -- Inicialización de bases de datos para microservicios
+-- NOTA (volúmenes ya existentes): este script solo se ejecuta al crear el volumen
+-- de datos. Si ya tienes pg_primary_data en marcha, crea a mano las bases nuevas:
+--   docker compose exec -T postgres-primary sh -lc \
+--     'psql -U "$POSTGRES_USER" -d postgres -c "CREATE DATABASE auth_db;"'
 CREATE DATABASE orders_db;
 CREATE DATABASE inventory_db;
 CREATE DATABASE fulfillment_db;
 CREATE DATABASE payments_db;
+CREATE DATABASE auth_db;
 
 -- Conexión a orders_db para crear el esquema de pedidos
 \c orders_db
@@ -182,3 +187,14 @@ CREATE TABLE IF NOT EXISTS fulfillment_outbox_events (
 
 CREATE INDEX IF NOT EXISTS idx_fulfillment_outbox_pending
 ON fulfillment_outbox_events(created_at) WHERE published_at IS NULL;
+
+-- Conexión a auth_db para el esquema de usuarios de auth-service
+\c auth_db
+
+CREATE TABLE IF NOT EXISTS users (
+    id BIGSERIAL PRIMARY KEY,
+    email VARCHAR(160) UNIQUE NOT NULL,
+    password_hash VARCHAR(100) NOT NULL,
+    display_name VARCHAR(120) NOT NULL,
+    created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP
+);

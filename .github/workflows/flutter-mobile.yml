@@ -1,0 +1,109 @@
+name: Flutter Mobile CI
+
+on:
+  push:
+    branches:
+      - '**'
+    tags:
+      - 'mobile-v*'
+    paths:
+      - 'src/mobile/**'
+      - '.github/workflows/flutter-mobile.yml'
+  pull_request:
+    paths:
+      - 'src/mobile/**'
+      - '.github/workflows/flutter-mobile.yml'
+
+permissions: {}
+
+jobs:
+  validate:
+    name: Analyze, test, and build APK
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Flutter stable
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Get dependencies
+        working-directory: src/mobile
+        run: flutter pub get
+
+      - name: Analyze
+        working-directory: src/mobile
+        run: flutter analyze
+
+      - name: Test with coverage
+        working-directory: src/mobile
+        run: flutter test --coverage
+
+      - name: Check coverage threshold
+        working-directory: src/mobile
+        run: |
+          awk -F: '/^LF:/{lf+=$2} /^LH:/{lh+=$2} END {
+            pct = lf ? lh * 100 / lf : 0;
+            printf "Cobertura global: %.1f%% (%d/%d líneas)\n", pct, lh, lf;
+            if (pct < 80) {
+              printf "Por debajo del umbral mínimo de 80%%\n";
+              exit 1;
+            }
+          }' coverage/lcov.info
+
+      - name: Upload coverage artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: sdcc-mobile-coverage
+          path: src/mobile/coverage/lcov.info
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Build debug APK
+        working-directory: src/mobile
+        run: |
+          SDK_DIR="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          if [ -d "$SDK_DIR/ndk" ]; then
+            PREINSTALLED_NDK="$(ls -1 "$SDK_DIR/ndk" | sort -V | tail -n 1)"
+            if [ -n "$PREINSTALLED_NDK" ]; then
+              echo "Usando NDK preinstalado del runner: $PREINSTALLED_NDK"
+              export ANDROID_NDK_VERSION="$PREINSTALLED_NDK"
+            fi
+          fi
+          flutter build apk --debug || (echo "Reintentando build APK tras fallo transitorio..." && sleep 5 && flutter build apk --debug)
+
+      - name: Upload debug APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: sdcc-mobile-apk
+          path: src/mobile/build/app/outputs/flutter-apk/app-debug.apk
+          if-no-files-found: error
+          retention-days: 7
+
+  release:
+    name: Publish APK Release
+    if: startsWith(github.ref, 'refs/tags/mobile-v')
+    needs: validate
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download debug APK artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: sdcc-mobile-apk
+          path: release-assets
+
+      - name: Create public GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >-
+          gh release create "$GITHUB_REF_NAME"
+          --title "$GITHUB_REF_NAME"
+          --generate-notes
+          release-assets/app-debug.apk
