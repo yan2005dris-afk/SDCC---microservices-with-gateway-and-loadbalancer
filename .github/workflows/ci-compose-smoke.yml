@@ -43,7 +43,7 @@ jobs:
           IMAGES=(
             postgres:17
             rabbitmq:3.13-management
-            eclipse-temurin:21-jdk-jammy
+            maven:3.9-eclipse-temurin-21
             eclipse-temurin:21-jre-jammy
             node:22-alpine
             nginx:1.27-alpine

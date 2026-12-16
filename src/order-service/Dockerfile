@@ -1,5 +1,5 @@
 # Stage 1: Build JAR with Maven & Eclipse Temurin JDK 21
-FROM eclipse-temurin:21-jdk-jammy AS builder
+FROM maven:3.9-eclipse-temurin-21 AS builder
 WORKDIR /workspace
 
 COPY pom.xml ./
@@ -9,7 +9,7 @@ COPY order-service/pom.xml ./order-service/
 COPY inventory-service/pom.xml ./inventory-service/
 COPY auth-service/pom.xml ./auth-service/
 
-RUN apt-get update && apt-get install -y maven && mvn dependency:go-offline -B -pl order-service || true
+RUN mvn dependency:go-offline -B -pl order-service || true
 
 COPY proto ./proto
 COPY order-service/src ./order-service/src
@@ -19,7 +19,7 @@ RUN mvn clean package -DskipTests -pl order-service
 FROM eclipse-temurin:21-jre-jammy
 WORKDIR /app
 
-RUN apt-get update && apt-get install -y curl && rm -rf /var/lib/apt/lists/*
+RUN command -v curl >/dev/null || (apt-get -o Acquire::Retries=3 update && apt-get -o Acquire::Retries=3 install -y --no-install-recommends curl && rm -rf /var/lib/apt/lists/*)
 
 COPY --from=builder /workspace/order-service/target/*.jar app.jar
 
