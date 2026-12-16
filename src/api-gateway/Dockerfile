@@ -7,6 +7,7 @@ COPY eureka-server/pom.xml ./eureka-server/
 COPY api-gateway/pom.xml ./api-gateway/
 COPY order-service/pom.xml ./order-service/
 COPY inventory-service/pom.xml ./inventory-service/
+COPY auth-service/pom.xml ./auth-service/
 
 RUN apt-get update && apt-get install -y maven && mvn dependency:go-offline -B -pl api-gateway || true
 

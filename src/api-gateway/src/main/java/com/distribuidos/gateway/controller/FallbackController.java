@@ -43,4 +43,18 @@ public class FallbackController {
             "timestamp", OffsetDateTime.now().toString());
     return Mono.just(ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).body(response));
   }
+
+  @RequestMapping("/auth")
+  public Mono<ResponseEntity<Map<String, Object>>> authFallback() {
+    log.warn("[CIRCUIT BREAKER TRIGGERED] Fallback activado para auth-service");
+    Map<String, Object> response =
+        Map.of(
+            "status", HttpStatus.SERVICE_UNAVAILABLE.value(),
+            "error", "Service Unavailable",
+            "service", "auth-service",
+            "message",
+                "El servicio de autenticación no está disponible en este momento. Intente de nuevo más tarde.",
+            "timestamp", OffsetDateTime.now().toString());
+    return Mono.just(ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).body(response));
+  }
 }

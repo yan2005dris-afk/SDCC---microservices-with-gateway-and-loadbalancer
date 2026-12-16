@@ -11,3 +11,7 @@ coverage/
 # Preserve the empty data layer without implementing offline storage.
 !/lib/data/
 !/lib/data/.gitkeep
+
+# The root .gitignore ignores every `data/` directory (Docker volumes):
+# keep the DAO tests of the mobile data layer committable.
+!/test/data/

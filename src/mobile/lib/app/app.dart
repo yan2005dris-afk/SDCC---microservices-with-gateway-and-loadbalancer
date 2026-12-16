@@ -1,18 +1,17 @@
-import 'package:go_router/go_router.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:sdcc_mobile/app/app_router.dart';
 import 'package:sdcc_mobile/app/app_theme.dart';
 
-class MobileApp extends StatelessWidget {
-  const MobileApp({required this.router, super.key});
-
-  final GoRouter router;
+class MobileApp extends ConsumerWidget {
+  const MobileApp({super.key});
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     return MaterialApp.router(
       title: 'SDCC Mobile',
       theme: AppTheme.light,
-      routerConfig: router,
+      routerConfig: ref.watch(routerProvider),
     );
   }
 }

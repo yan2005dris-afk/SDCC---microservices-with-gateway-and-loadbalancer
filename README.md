@@ -210,6 +210,7 @@ Puertos publicados en el host:
 | order-service-1 / 2 | `8081` / `8083` |
 | inventory-service | `8082` |
 | payment-service | `8084` |
+| auth-service | `8085` |
 | fulfillment-service (gRPC) | `9090` |
 | RabbitMQ (AMQP / UI) | `5672` / `15672` |
 | PostgreSQL primario / réplicas | `5435` / `5433` / `5434` |
@@ -221,6 +222,12 @@ docker compose exec -T postgres-primary sh -lc 'psql -U "$POSTGRES_USER" -d inve
 docker compose exec -T postgres-primary sh -lc 'psql -U "$POSTGRES_USER" -d postgres -c "SELECT application_name, state, sync_state FROM pg_stat_replication ORDER BY application_name;"'
 ```
 Espera a que los servicios con healthcheck estén `healthy`. La consulta de inventario muestra los productos de semilla; la consulta del primario debe mostrar las dos réplicas en `streaming` (replicación asíncrona). No interpretes `Up` por sí solo como disponibilidad funcional.
+
+Si ya tenías el volumen de PostgreSQL creado, `02-init-schemas.sql` no vuelve a ejecutarse: crea a mano las bases nuevas antes de levantar el servicio que las usa. Para `auth_db`:
+
+```bash
+docker compose exec -T postgres-primary sh -lc 'psql -U "$POSTGRES_USER" -d postgres -c "CREATE DATABASE auth_db;"'
+```
 
 ### Datos de prueba
 
@@ -387,6 +394,13 @@ El proyecto incluye suites listas para ejecutar en [tests/http/api-tests.http](t
 - 📄 [Contrato gRPC de fulfillment](src/proto/fulfillment.proto)
 - 📄 [Servicio de pagos Python (README)](src/payment-service/README.md)
 - 🎬 [Guion del video demostrativo](docs/plan/GUION_VIDEO.md)
+
+### App móvil Flutter (SDCC Móvil)
+
+La app Android offline-first del reto *Beyond the Browser* vive en
+`src/mobile/`. Su documentación (instalación, APK, arquitectura, estrategia
+offline y pruebas P01–P10) está en
+[`src/mobile/README.md`](src/mobile/README.md).
 
 ---
 
