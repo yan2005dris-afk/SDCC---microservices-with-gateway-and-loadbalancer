@@ -5,17 +5,18 @@ import 'package:material_ui/material_ui.dart';
 import 'package:sdcc_mobile/core/connectivity/connection_status.dart';
 import 'package:sdcc_mobile/core/error/app_exception.dart';
 import 'package:sdcc_mobile/data/local/sync_metadata_dao.dart';
+import 'package:sdcc_mobile/data/sync/sync_providers.dart';
 import 'package:sdcc_mobile/features/auth/application/auth_controller.dart';
 import 'package:sdcc_mobile/features/auth/domain/auth_user.dart';
 
 import '../application/profile_providers.dart';
 import 'profile_format.dart';
 
-/// Pantalla de perfil (issue #60).
+/// Pantalla de perfil (issues #60 y #61).
 ///
 /// Reúne los datos del usuario de la sesión, el estado de conectividad, la
-/// última sincronización por recurso, las operaciones pendientes y el cierre
-/// de sesión. «Sincronizar ahora» queda como hueco documentado de la #61.
+/// última sincronización por recurso, las operaciones pendientes, el flush
+/// manual de la cola («Sincronizar ahora») y el cierre de sesión.
 class ProfileScreen extends ConsumerStatefulWidget {
   const ProfileScreen({super.key});
 
@@ -200,7 +201,8 @@ class _ConnectivityCard extends ConsumerWidget {
   }
 }
 
-/// Última sincronización por recurso y cola de operaciones pendientes.
+/// Última sincronización por recurso, cola de operaciones pendientes y flush
+/// manual de la cola.
 class _SyncStatusCard extends ConsumerWidget {
   const _SyncStatusCard();
 
@@ -220,6 +222,8 @@ class _SyncStatusCard extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final lastSync = ref.watch(lastSyncByResourceProvider);
     final pending = ref.watch(pendingOperationsCountProvider);
+    final sync = ref.watch(syncStatusProvider);
+    final syncing = sync.value?.syncing ?? false;
     final entries = lastSync.value ?? const <String, DateTime>{};
     final extraResources =
         entries.keys
@@ -256,17 +260,52 @@ class _SyncStatusCard extends ConsumerWidget {
             ],
           ),
           const SizedBox(height: 12),
-          // Hueco documentado de la #61: el botón existe, pero la
-          // sincronización manual (SyncService) se implementa en esa issue.
+          // Flush manual de la cola: el automático lo dispara SyncService al
+          // reconectar; este botón lo fuerza cuando el usuario lo pide.
           OutlinedButton.icon(
             key: const Key('profile_sync_now_button'),
-            onPressed: null,
-            icon: const Icon(Icons.sync),
-            label: const Text('Sincronizar ahora'),
+            onPressed: sync.hasValue && !syncing
+                ? () => _syncNow(context, ref)
+                : null,
+            icon: syncing
+                ? const SizedBox.square(
+                    dimension: 18,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : const Icon(Icons.sync),
+            label: Text(syncing ? 'Sincronizando…' : 'Sincronizar ahora'),
           ),
+          if (sync.value?.lastError != null) ...[
+            const SizedBox(height: 8),
+            Text(
+              sync.value!.lastError!,
+              key: const Key('profile_sync_last_error'),
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+          ],
         ],
       ),
     );
+  }
+
+  /// Vacía la cola ahora; los errores se muestran sin cerrar la pantalla.
+  Future<void> _syncNow(BuildContext context, WidgetRef ref) async {
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      final sync = await ref.read(syncServiceProvider.future);
+      await sync.syncNow();
+    } on Exception catch (error) {
+      if (!context.mounted) return;
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(
+            error is AppException
+                ? error.message
+                : 'No se pudo sincronizar. Inténtalo de nuevo.',
+          ),
+        ),
+      );
+    }
   }
 }
 
