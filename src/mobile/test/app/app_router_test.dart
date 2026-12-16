@@ -5,6 +5,13 @@ import 'package:material_ui/material_ui.dart';
 import 'package:sdcc_mobile/app/app_router.dart';
 import 'package:sdcc_mobile/app/app_theme.dart';
 import 'package:sdcc_mobile/features/auth/application/auth_controller.dart';
+import 'package:sdcc_mobile/features/cart/presentation/cart_screen.dart';
+import 'package:sdcc_mobile/features/cart/presentation/checkout_screen.dart';
+import 'package:sdcc_mobile/features/catalog/presentation/catalog_screen.dart';
+import 'package:sdcc_mobile/features/catalog/presentation/product_detail_screen.dart';
+import 'package:sdcc_mobile/features/orders/presentation/order_detail_screen.dart';
+import 'package:sdcc_mobile/features/orders/presentation/orders_screen.dart';
+import 'package:sdcc_mobile/features/profile/presentation/profile_screen.dart';
 
 import '../features/auth/support/auth_fakes.dart';
 
@@ -44,7 +51,7 @@ void main() {
       router.go('/');
       await tester.pumpAndSettle();
 
-      expect(find.text('Catalog'), findsOneWidget);
+      expect(find.byType(CatalogScreen), findsOneWidget);
       expect(find.byType(NavigationBar), findsOneWidget);
     });
 
@@ -64,7 +71,7 @@ void main() {
       await tester.pumpWidget(buildTestApp());
       await tester.pumpAndSettle();
 
-      expect(find.text('Catalog'), findsOneWidget);
+      expect(find.byType(CatalogScreen), findsOneWidget);
     });
 
     testWidgets('al cambiar la sesión reevalúa la ruta actual', (tester) async {
@@ -82,7 +89,7 @@ void main() {
       refresh.value++;
       await tester.pumpAndSettle();
 
-      expect(find.text('Catalog'), findsOneWidget);
+      expect(find.byType(CatalogScreen), findsOneWidget);
     });
 
     testWidgets('declara todas las rutas del scaffold con sesión', (
@@ -90,20 +97,23 @@ void main() {
     ) async {
       await tester.pumpWidget(buildTestApp());
 
-      const routes = <String, String>{
-        '/catalog': 'Catalog',
-        '/orders': 'Orders',
-        '/profile': 'Profile',
-        '/catalog/sku-123': 'Product details',
-        '/cart': 'Cart',
-        '/checkout': 'Checkout',
-        '/orders/order-42': 'Order details',
+      final routes = <String, Type>{
+        '/catalog': CatalogScreen,
+        '/orders': OrdersScreen,
+        '/profile': ProfileScreen,
+        '/catalog/sku-123': ProductDetailScreen,
+        '/cart': CartScreen,
+        '/checkout': CheckoutScreen,
+        '/orders/order-42': OrderDetailScreen,
       };
 
       for (final route in routes.entries) {
         router.go(route.key);
-        await tester.pumpAndSettle();
-        expect(find.text(route.value), findsWidgets, reason: route.key);
+        // Pumps finitos: varias pantallas muestran un spinner mientras sus
+        // dependencias nativas no resuelven en el entorno de test.
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 300));
+        expect(find.byType(route.value), findsOneWidget, reason: route.key);
       }
     });
 
@@ -113,7 +123,7 @@ void main() {
       router.go('/login');
       await tester.pumpAndSettle();
 
-      expect(find.text('Catalog'), findsOneWidget);
+      expect(find.byType(CatalogScreen), findsOneWidget);
     });
 
     testWidgets('mantiene el stack del detalle al cambiar de tab', (
@@ -123,16 +133,16 @@ void main() {
       router.go('/catalog/sku-123');
       await tester.pumpAndSettle();
 
-      expect(find.text('SKU: sku-123'), findsOneWidget);
+      expect(find.byType(ProductDetailScreen), findsOneWidget);
       expect(find.byType(NavigationBar), findsOneWidget);
 
       await tester.tap(find.text('Pedidos'));
       await tester.pumpAndSettle();
-      expect(find.text('Orders'), findsOneWidget);
+      expect(find.byType(OrdersScreen), findsOneWidget);
 
       await tester.tap(find.text('Catálogo'));
       await tester.pumpAndSettle();
-      expect(find.text('SKU: sku-123'), findsOneWidget);
+      expect(find.byType(ProductDetailScreen), findsOneWidget);
     });
 
     testWidgets('usa Material 3 y maneja rutas desconocidas', (tester) async {

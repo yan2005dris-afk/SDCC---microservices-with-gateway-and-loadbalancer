@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:sdcc_mobile/app/app.dart';
 import 'package:sdcc_mobile/app/providers.dart';
 import 'package:sdcc_mobile/features/auth/application/auth_controller.dart';
+import 'package:sdcc_mobile/features/catalog/presentation/catalog_screen.dart';
 
 import '../features/auth/support/auth_fakes.dart';
 
@@ -33,7 +34,7 @@ void main() {
     await tester.pumpWidget(buildApp(tokenStore: tokenStore));
     await tester.pumpAndSettle();
 
-    expect(find.text('Catalog'), findsOneWidget);
+    expect(find.byType(CatalogScreen), findsOneWidget);
     expect(find.text('Iniciar sesión'), findsNothing);
   });
 
