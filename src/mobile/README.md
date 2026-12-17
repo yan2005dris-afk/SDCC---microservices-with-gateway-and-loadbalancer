@@ -6,8 +6,9 @@ inventario, pagos, fulfillment y el nuevo `auth-service`) y añade un cliente
 móvil Flutter que funciona sin conexión: la interfaz lee siempre de SQLite y se
 refresca desde el Gateway cuando hay red.
 
-> **Estado de la entrega:** la suite automatizada está en verde, pero la APK
-> instalada, las pruebas P01–P10 en dispositivo y el video **siguen pendientes**.
+> **Estado de la entrega:** la suite automatizada está en verde y la APK está
+> publicada en GitHub Releases; las pruebas P01–P10 en dispositivo y el video
+> **siguen pendientes**.
 > Todo lo que depende de ellos se marca `PENDIENTE` en este documento; no hay
 > capturas ni resultados inventados.
 
@@ -132,7 +133,10 @@ ejecuta `flutter pub get`, `analyze`, `test` y `build apk --debug` en cada cambi
 de `src/mobile/**` (o PR), sube el artefacto `sdcc-mobile-apk` y publica un
 Release cuando se crea un tag `mobile-v*`.
 
-- **APK publicada (GitHub Releases):** `PENDIENTE`
+- **APK publicada (GitHub Releases):** [descarga directa](https://github.com/yan2005dris-afk/SDCC---microservices-with-gateway-and-loadbalancer/releases/latest/download/sdcc-ecommerce.apk)
+  · [página del release `mobile-v1.0.0`](https://github.com/yan2005dris-afk/SDCC---microservices-with-gateway-and-loadbalancer/releases/tag/mobile-v1.0.0).
+  Apunta al backend público `https://ecommerce-api.alissonreyes.me`; se compiló con
+  `flutter build apk --debug --dart-define=API_BASE_URL=https://ecommerce-api.alissonreyes.me`.
 - La APK de entrega es **debug**, firmada con la clave de debug. Una release
   firmada es opcional y no forma parte de lo entregado.
 
@@ -305,8 +309,8 @@ están en [`docs/pruebas.md`](../../docs/pruebas.md).
 
 - **Evidencias en dispositivo:** P01–P10 no se han ejecutado aquí; no hay
   capturas ni logs. La carpeta prevista es `docs/evidencias/mobile/`.
-- **APK:** el enlace público a GitHub Releases está `PENDIENTE`. La APK es
-  debug y el permiso `INTERNET` solo está en el manifiesto de debug.
+- **APK:** publicada en GitHub Releases (`mobile-v1.0.0`). Es debug (unos
+  200 MB) y el permiso `INTERNET` solo está en el manifiesto de debug.
 - **HTTP en claro:** el APK de pruebas (debug) permite tráfico en claro con
   `network_security_config` para hablar con el Gateway local; un build de
   release exigiría HTTPS.
@@ -327,7 +331,8 @@ están en [`docs/pruebas.md`](../../docs/pruebas.md).
 
 | Recurso | Enlace |
 |---|---|
-| APK (GitHub Releases) | `PENDIENTE` |
+| APK (GitHub Releases) | [sdcc-ecommerce.apk](https://github.com/yan2005dris-afk/SDCC---microservices-with-gateway-and-loadbalancer/releases/latest/download/sdcc-ecommerce.apk) |
+| Backend público (API Gateway) | [https://ecommerce-api.alissonreyes.me](https://ecommerce-api.alissonreyes.me/api/inventory) |
 | Video demostrativo | `PENDIENTE` |
 | PDF de entrega | `PENDIENTE` |
 

@@ -471,6 +471,11 @@ La app Android offline-first del reto *Beyond the Browser* vive en
 offline y pruebas P01–P10) está en
 [`src/mobile/README.md`](src/mobile/README.md).
 
+- 📱 **APK pública:** [descargar `sdcc-ecommerce.apk`](https://github.com/yan2005dris-afk/SDCC---microservices-with-gateway-and-loadbalancer/releases/latest/download/sdcc-ecommerce.apk)
+  ([release `mobile-v1.0.0`](https://github.com/yan2005dris-afk/SDCC---microservices-with-gateway-and-loadbalancer/releases/tag/mobile-v1.0.0))
+- 🌐 **Backend público:** `https://ecommerce-api.alissonreyes.me` (API Gateway
+  publicado con Cloudflare Tunnel).
+
 ---
 
 ## 7. Video Demostrativo
