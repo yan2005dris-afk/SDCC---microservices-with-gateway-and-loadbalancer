@@ -10,13 +10,13 @@ Preparar grabación de la demostración para el cierre de la entrega académica 
 
 ## Specs
 
-S1. Preparar guion de 3–5 minutos con tiempos y reparto para Yandris, Gino, Allison y Andy.
+S1. Preparar guion de 3–5 minutos con tiempos y reparto para Yandris, Gino, Alisson y Andy.
 S2. Incluir comandos y señales observables para descubrimiento, balanceo, orden con reserva, escritura/lecturas, fallo y recuperación de instancia y réplica.
 S3. Incluir pasos a cargo del equipo para grabar con voz, comprobar acceso público o compartido sin descarga y reemplazar el marcador del README con el enlace real.
 
 ## Tasks
 
-- [x] T1: Preparar guion de 3–5 minutos con tiempos y reparto para Yandris, Gino, Allison y Andy.
+- [x] T1: Preparar guion de 3–5 minutos con tiempos y reparto para Yandris, Gino, Alisson y Andy.
 - [x] T2: Incluir comandos y señales observables para descubrimiento, balanceo, orden con reserva, escritura/lecturas, fallo y recuperación de instancia y réplica.
 - [x] T3: Incluir pasos a cargo del equipo para grabar con voz, comprobar acceso público o compartido sin descarga y reemplazar el marcador del README con el enlace real.
 

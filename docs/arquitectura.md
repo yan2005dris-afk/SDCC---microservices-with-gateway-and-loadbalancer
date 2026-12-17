@@ -253,14 +253,15 @@ stream y dispara el flush al pasar a `online`.
 - `flutter analyze` y `flutter test` en CI
   ([workflow](../.github/workflows/flutter-mobile.yml)).
 - 288 pruebas automatizadas sin red real, 92.3% de cobertura de líneas (ver [`pruebas.md`](pruebas.md)).
-- P01–P10 en dispositivo: **pendiente de ejecución**; no hay capturas ni
-  resultados inventados.
+- P01–P10 en dispositivo: **realizadas** el 2026-12-16 en Infinix X6515,
+  10/10 PASS ([evidencias](evidencias/mobile/README.md)).
 
 ## 9. Límites conocidos
 
 - Solo Android; la APK entregada es debug.
-- El tráfico de demo es HTTP en claro: falta `network_security_config`
-  acotado al host de demo o servir por HTTPS.
+- El tráfico de demo es HTTP en claro: la APK debug ya declara
+  `network_security_config` que lo permite (en todos los hosts, no solo el
+  de demo); un build de release exigiría HTTPS.
 - La cola cubre la creación de pedidos; no hay reconciliación de conflictos
   más allá de la idempotencia.
 - Sin push ni SSE en la app.

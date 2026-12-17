@@ -6,17 +6,16 @@ inventario, pagos, fulfillment y el nuevo `auth-service`) y añade un cliente
 móvil Flutter que funciona sin conexión: la interfaz lee siempre de SQLite y se
 refresca desde el Gateway cuando hay red.
 
-> **Estado de la entrega:** la suite automatizada está en verde y la APK está
-> publicada en GitHub Releases; las pruebas P01–P10 en dispositivo y el video
-> **siguen pendientes**.
-> Todo lo que depende de ellos se marca `PENDIENTE` en este documento; no hay
-> capturas ni resultados inventados.
+> **Estado de la entrega:** la suite automatizada está en verde, la APK está
+> publicada en GitHub Releases y las pruebas P01–P10 se ejecutaron en un
+> dispositivo físico (Infinix X6515, 2026-12-16) con 10/10 PASS. El video
+> sigue `PENDIENTE`.
 
 ## Integrantes
 
 - Yandris Rivera Torres
 - Gino Bermúdez
-- Allison Reyes
+- Alisson Reyes
 - Andy Alejandro
 
 El plan reparte el trabajo en paquetes funcionales intercambiables: **W1**
@@ -164,8 +163,53 @@ locales.
 ## Arquitectura
 
 La app separa presentación, estado, repositorios, fuentes de datos y núcleo
-transversal. El detalle y el diagrama están en
+transversal. La dependencia va siempre hacia dentro: presentación → aplicación
+→ datos → núcleo. Las decisiones de diseño (D1–D9) están en
 [`docs/arquitectura.md`](../../docs/arquitectura.md).
+
+```mermaid
+flowchart TB
+  subgraph DEVICE["Dispositivo Android · SDCC Móvil (Flutter)"]
+    direction TB
+    UI["Presentación<br/>Material 3 · go_router"]
+    STATE["Estado (Riverpod)<br/>Auth · Cart · Checkout<br/>SyncService · ConnectivityService"]
+    REPO["Repositorios offline-first<br/>Product · Order · Saga"]
+    LOCAL[("SQLite<br/>sdcc_mobile.db")]
+    SECURE[("Almacenamiento seguro<br/>token JWT")]
+    PREFS[("shared_preferences<br/>usuario · carrito")]
+    HTTP["Cliente HTTP dio<br/>token · 401 · log redactado"]
+  end
+
+  subgraph BACK["Backend distribuido · Docker Compose"]
+    GW["api-gateway :8080"]
+    AUTH["auth-service :8085"]
+    ORD["order-service ×2"]
+    INV["inventory-service"]
+    PAY["payment-service"]
+    FUL["fulfillment-service (gRPC)"]
+    PG[("PostgreSQL")]
+  end
+
+  UI --> STATE --> REPO
+  REPO --> LOCAL
+  REPO --> HTTP
+  STATE -. token .-> SECURE
+  STATE -. preferencias .-> PREFS
+  HTTP --> GW
+  GW --> AUTH & ORD & INV
+  ORD --> INV & PAY & FUL
+  AUTH & ORD & INV & PAY & FUL --> PG
+```
+
+| Capa | Directorio | Responsabilidad |
+|---|---|---|
+| Presentación | `lib/features/*/presentation`, `lib/app` | Pantallas, tema y navegación con guard de sesión. No habla HTTP ni SQL. |
+| Aplicación / estado | `lib/features/*/application`, `lib/data/sync` | Controllers de Riverpod: login, carrito, checkout, sincronización y conectividad. |
+| Dominio | `lib/features/*/domain`, `lib/data/models` | `Product`, `Order`, `OrderItem`, `Saga`, `PendingOperation` y resultados tipados. |
+| Datos | `lib/data` | Repositorios offline-first, DAOs SQLite, APIs `dio` y cola de pendientes. |
+| Núcleo | `lib/core` | Configuración, base de datos, cliente HTTP, token, conectividad y errores. |
+
+### Estructura de carpetas
 
 ```text
 src/mobile/
@@ -188,7 +232,7 @@ src/mobile/
 │   │   └── sync/                # SyncService, estado y providers
 │   ├── features/                # auth, cart, catalog, orders, profile
 │   └── shared/widgets/
-├── test/                        # suite automatizada (245 casos al redactar)
+├── test/                        # suite automatizada (288 casos)
 ├── pubspec.yaml
 └── README.md
 ```
@@ -208,6 +252,32 @@ src/mobile/
 
 Son ocho pantallas conectadas por `go_router`, por encima del mínimo de cinco
 del reto.
+
+## Persistencia local
+
+Cada dato se guarda según su sensibilidad y su forma:
+
+| Almacén | Contenido | Motivo |
+|---|---|---|
+| **SQLite** (`sdcc_mobile.db`) | Catálogo, pedidos, Saga, cola de pendientes y metadatos de sync | Datos relacionales con transacciones e índices; fuente de verdad de la UI. |
+| **flutter_secure_storage** | Token JWT | Dato sensible: cifrado con Keystore / EncryptedSharedPreferences. Nunca en SQLite ni en logs. |
+| **shared_preferences** | Usuario cacheado (nombre y correo) y carrito | Datos pequeños, no sensibles, de tipo clave-valor. |
+
+Tablas de SQLite (esquema v1):
+
+| Tabla | Contenido |
+|---|---|
+| `products` | Catálogo de `inventory-service` (`product_code` como PK). |
+| `orders` | Historial de pedidos: `order_number` único, estado, total y fecha. |
+| `order_items` | Líneas de cada pedido. |
+| `sagas` | Estado de la Saga por pedido: `status`, `current_step`, `correlation_id`, `failure_reason`, `terminal`. |
+| `pending_operations` | Cola de escrituras: `type`, `payload`, `idempotency_key` único, `created_at`, `attempts`, `last_error`. |
+| `sync_metadata` | Fecha de la última sincronización por recurso (`products`, `orders`, `sagas`). |
+
+Hay índices por `orders.created_at`, `pending_operations.created_at` y
+`sagas.correlation_id`. Las migraciones suben `schemaVersion` en `_onUpgrade`;
+el esquema v1 no se edita en su sitio. Al cerrar sesión se borran el token, las
+preferencias y **todas** las tablas en una sola transacción.
 
 ## Estrategia offline
 
@@ -288,27 +358,35 @@ redactar este documento):
 
 ### Pruebas manuales en dispositivo (P01–P10)
 
-**Estado: pendiente de ejecución en dispositivo.** La tabla siguiente resume
-cada prueba; el procedimiento completo, los comandos y la columna de estado
-están en [`docs/pruebas.md`](../../docs/pruebas.md).
+Ejecutadas el **2026-12-16** en un dispositivo físico **Infinix X6515** contra
+el clúster completo en Docker Compose: **10/10 PASS**. El procedimiento y los
+comandos están en [`docs/pruebas.md`](../../docs/pruebas.md); el entorno, el
+detalle y las incidencias, en
+[`docs/evidencias/mobile/README.md`](../../docs/evidencias/mobile/README.md).
 
-| ID | Prueba | Resultado esperado | Estado |
+| ID | Prueba | Resultado esperado | Estado | Evidencia / observación |
+|---|---|---|---|---|
+| P01 | APK instalada y abierta | La app arranca en Android y se navegan las pantallas. | ✅ PASS | `adb install -r`; 4 tabs sin crashes. [captura](../../docs/evidencias/mobile/screenshots/P01-app-abierta.png) |
+| P02 | Login y datos remotos | Login real y catálogo/pedidos traídos del Gateway. | ✅ PASS | Login JWT vía Gateway; 5 productos cargados. |
+| P03 | Modo avión | Banner «sin conexión»; la UI sigue navegable. | ✅ PASS | «Sin conexión a internet. Mostrando los datos guardados.» |
+| P04 | Cierre y reapertura offline | Arranca y entra directo con la sesión restaurada. | ✅ PASS | `am force-stop` + arranque sin red: entra sin pedir login. |
+| P05 | Datos guardados | Catálogo, producto, pedidos y Saga salen de SQLite. | ✅ PASS | [catálogo](../../docs/evidencias/mobile/screenshots/P05-catalogo-offline.png) · [pedidos](../../docs/evidencias/mobile/screenshots/P05-pedidos-offline.png) |
+| P06 | Operación con confirmación remota | Sin red el checkout queda «pendiente», nunca «creado». | ✅ PASS | «Pendiente de sincronizar»; operación en `pending_operations`. |
+| P07 | Reconexión y actualización | Al quitar el modo avión, sincroniza y refresca. | ✅ PASS | Cola vaciada sola con su `Idempotency-Key`; stock actualizado. |
+| P08 | Cambio en el servidor | Un cambio de stock/pedido se ve al refrescar. | ✅ PASS | Stock de PROD-003: 100 → 99 tras sincronizar. |
+| P09 | Backend detenido (con internet) | «Servidor no disponible»; la parte local sigue. | ✅ PASS | Perfil: «Servidor no disponible»; catálogo sirve caché. [captura](../../docs/evidencias/mobile/screenshots/P09-backend-caido-perfil.png) |
+| P10 | Backend restablecido | La app se recupera sin reinstalar. | ✅ PASS | Vuelve a `online` y sincroniza (PROD-003 → 98). [captura](../../docs/evidencias/mobile/screenshots/P10-recuperacion-sin-reinstalar.jpg) |
+
+Incidencias reales observadas durante la sesión:
+
+| # | Incidencia | Causa | Resolución |
 |---|---|---|---|
-| P01 | APK instalada y abierta | La app arranca en Android y se navegan las pantallas. | Pendiente de ejecución en dispositivo |
-| P02 | Login y datos remotos | Login real y catálogo/pedidos traídos del Gateway. | Pendiente de ejecución en dispositivo |
-| P03 | Modo avión | Banner «sin conexión»; la UI sigue navegable. | Pendiente de ejecución en dispositivo |
-| P04 | Cierre y reapertura offline | Arranca y entra directo con la sesión restaurada. | Pendiente de ejecución en dispositivo |
-| P05 | Datos guardados | Catálogo, producto, pedidos y Saga salen de SQLite. | Pendiente de ejecución en dispositivo |
-| P06 | Operación con confirmación remota | Sin red el checkout queda «pendiente», nunca «creado». | Pendiente de ejecución en dispositivo |
-| P07 | Reconexión y actualización | Al quitar el modo avión, sincroniza y refresca. | Pendiente de ejecución en dispositivo |
-| P08 | Cambio en el servidor | Un cambio de stock/pedido se ve al refrescar. | Pendiente de ejecución en dispositivo |
-| P09 | Backend detenido (con internet) | «Servidor no disponible»; la parte local sigue. | Pendiente de ejecución en dispositivo |
-| P10 | Backend restablecido | La app se recupera sin reinstalar. | Pendiente de ejecución en dispositivo |
+| 1 | Saga compensada (`ORD-83B11EFE038DEB13F10CBD1C` → Cancelado) | `order-service` → `inventory-service /reserve` con *Read timed out* (máquina cargada). | La Saga compensó con `RELEASE_INVENTORY` y la app lo mostró como rechazo: comportamiento correcto. |
+| 2 | `DEADLINE_EXCEEDED` hacia fulfillment (gRPC, 1500 ms) | `order-service` mantenía un canal gRPC obsoleto tras recrear `fulfillment-service`. | Reinicio de `order-service-1/2`; `ORD-6C1E94D87194EC15332616FC` confirmado con Saga Completada. |
+| 3 | Perfil muestra «1 operación pendiente» persistente | Marcador de rechazo en memoria (ver limitaciones). | Se reintenta una vez al reiniciar la app. |
 
 ## Limitaciones y trabajo pendiente
 
-- **Evidencias en dispositivo:** P01–P10 no se han ejecutado aquí; no hay
-  capturas ni logs. La carpeta prevista es `docs/evidencias/mobile/`.
 - **APK:** publicada en GitHub Releases (`mobile-v1.0.0`). Es debug (unos
   200 MB) y el permiso `INTERNET` solo está en el manifiesto de debug.
 - **HTTP en claro:** el APK de pruebas (debug) permite tráfico en claro con
@@ -326,6 +404,27 @@ están en [`docs/pruebas.md`](../../docs/pruebas.md).
 - `auth-service` crea un usuario demo; no hay registro de usuarios nuevos.
 - No se persiguen garantías de reparto exacto ni métricas que no se hayan
   medido.
+- El deadline gRPC de 1500 ms es sensible a recreaciones de contenedores en
+  Compose (incidencia 2 de las pruebas).
+
+## Funcionalidades adicionales
+
+Más allá del mínimo del reto:
+
+- **Ocho pantallas** conectadas por `go_router` (el mínimo es cinco).
+- **Nuevo microservicio `auth-service`** (Spring Boot + JWT HS256 + BCrypt),
+  registrado en Eureka y expuesto por el Gateway.
+- **Línea de tiempo de la Saga distribuida** en el detalle del pedido, legible
+  también sin conexión.
+- **Distinción entre «sin red» y «servidor no disponible»** gracias al probe
+  HTTP, con mensajes y acciones distintos en la UI.
+- **Idempotencia extremo a extremo** con `Idempotency-Key`: los reintentos nunca
+  duplican pedidos.
+- **CI completa**: `analyze`, 288 pruebas, umbral de cobertura ≥ 80 % y
+  publicación automática de la APK en GitHub Releases con tags `mobile-v*`.
+- **Limpieza total de datos locales** al cerrar sesión o ante un `401`.
+- **Backend público** (`https://ecommerce-api.alissonreyes.me`) para usar la APK
+  sin montar el clúster en local.
 
 ## Enlaces de la entrega
 

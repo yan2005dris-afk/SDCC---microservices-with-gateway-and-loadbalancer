@@ -48,7 +48,7 @@ export const SceneAllisonTransactions: React.FC = () => {
             marginBottom: "12px",
           }}
         >
-          Etapa 3 · Allison Reyes · Pruebas P04 y P05
+          Etapa 3 · Alisson Reyes · Pruebas P04 y P05
         </div>
         <h1
           style={{

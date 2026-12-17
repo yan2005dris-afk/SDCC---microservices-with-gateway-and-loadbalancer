@@ -13,7 +13,7 @@ plan en paquetes funcionales para repartirlos entre 4 personas.
 |---|---|---|---|---|
 | W1 | [Núcleo, infraestructura y CI](W1-nucleo-e-infraestructura.md) | Yandris | — | W2, W3, W4 |
 | W2 | [Autenticación y sesión](W2-autenticacion-y-sesion.md) | Gino | W1 (app) | W4 (checkout con sesión) |
-| W3 | [Catálogo y lectura offline](W3-catalogo-y-lectura-offline.md) | Allison | W1 | W4 (pedidos locales) |
+| W3 | [Catálogo y lectura offline](W3-catalogo-y-lectura-offline.md) | Alisson | W1 | W4 (pedidos locales) |
 | W4 | [Carrito, checkout y sincronización](W4-carrito-checkout-y-sync.md) | Andy | W1, W2, W3 | — |
 | W5 | [Documentación y video](W5-documentacion-y-video.md) | Todos | W1–W4 | Entrega |
 

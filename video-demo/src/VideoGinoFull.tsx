@@ -20,7 +20,7 @@ export const VideoGinoFull: React.FC = () => {
     { start: 62.5, end: 70.5, text: "Observen la terminal: la 1ra responde order-service-1 (:8081) y la 2da order-service-2 (:8083)...", highlight: "order-service-1 (:8081) y order-service-2 (:8083)" },
     { start: 70.5, end: 76.0, text: "...y así sucesivamente con Round-Robin, certificado por la cabecera X-Instance-Id.", highlight: "Round-Robin con X-Instance-Id" },
     { start: 76.0, end: 82.1, text: "Como son consultas de lectura, fíjense en la columna de nodo de BD: ¡NINGUNA toca al Primary!", highlight: "¡NINGUNA toca al Primary!" },
-    { start: 82.1, end: 89.5, text: "Se reparten de forma balanceada entre Réplica 1 y Réplica 2. Ahora le doy el paso a Allison...", highlight: "Réplica 1 y Réplica 2 -> Paso a Allison" },
+    { start: 82.1, end: 89.5, text: "Se reparten de forma balanceada entre Réplica 1 y Réplica 2. Ahora le doy el paso a Alisson...", highlight: "Réplica 1 y Réplica 2 -> Paso a Alisson" },
   ];
 
   const currentSub = subtitles.find((s) => sec >= s.start && sec < s.end) || subtitles[subtitles.length - 1];
@@ -119,7 +119,7 @@ export const VideoGinoFull: React.FC = () => {
               {isEurekaWarning503 && "Diseño: Eureka UP vs 503"}
               {isGetTesting && "Prueba GET: Round-Robin"}
               {isReadSplittingReplicas && "Lecturas en Réplicas (Primary 0%)"}
-              {isPassToAllison && "Pase a Allison (POST)"}
+              {isPassToAllison && "Pase a Alisson (POST)"}
             </div>
           </div>
           <div style={{ width: "70px", height: "6px", background: "#1e293b", borderRadius: "999px", overflow: "hidden" }}>

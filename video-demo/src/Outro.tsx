@@ -150,7 +150,7 @@ export const Outro: React.FC = () => {
             ✓ Cierre del Demostrativo
           </div>
           <div style={{ color: "#cbd5e1", fontSize: "17px", lineHeight: 1.5 }}>
-            Equipo: Yandris Rivera, Gino Bermúdez, Allison Reyes y Andy Alejandro.
+            Equipo: Yandris Rivera, Gino Bermúdez, Alisson Reyes y Andy Alejandro.
           </div>
         </div>
       </div>

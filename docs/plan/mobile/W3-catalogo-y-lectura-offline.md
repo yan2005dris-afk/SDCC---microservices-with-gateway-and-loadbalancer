@@ -1,6 +1,6 @@
 # W3 · Catálogo, pedidos y lectura offline
 
-**Responsable propuesto:** Allison
+**Responsable propuesto:** Alisson
 **Depende de:** W1
 **Desbloquea a:** W4 (pedidos locales)
 **Rama sugerida:** `feat/mobile-w3-catalogo-offline`

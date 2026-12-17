@@ -1,12 +1,12 @@
 # Guion del video demostrativo (4:30)
 
-**Reparto:** Yandris Rivera Torres, Gino Bermúdez, Allison Reyes y Andy Alejandro. Grabar con voz y capturar respuestas/cabeceras reales; usar solo datos de demostración. Duración total prevista: 4 minutos y 30 segundos.
+**Reparto:** Yandris Rivera Torres, Gino Bermúdez, Alisson Reyes y Andy Alejandro. Grabar con voz y capturar respuestas/cabeceras reales; usar solo datos de demostración. Duración total prevista: 4 minutos y 30 segundos.
 
 | Tiempo | Responsable | Toma y narración | Señal que debe quedar visible |
 |---|---|---|---|
 | 0:00–0:45 | Yandris | Presenta cliente → Gateway → Eureka → Orders/Inventory → PostgreSQL Primary y dos réplicas. Muestra `docker compose ps` y abre Eureka. | `API-GATEWAY`, `INVENTORY-SERVICE` y dos instancias `ORDER-SERVICE` `UP`; puertos host y contenedor diferenciados. |
 | 0:45–1:30 | Gino | Explica que Eureka `UP` no basta: hace solicitudes al Gateway hasta ver una respuesta 200 de cada instancia. Ejecuta `bash scripts/experiments/test-p02-loadbalance.sh` y comenta los totales medidos. | Códigos, `X-Instance-Id`, `X-Database-Node` y errores; no prometer reparto exacto 50/50. Si aparece 503 al arrancar, mostrarlo como ventana de propagación y no ocultarlo. |
-| 1:30–2:30 | Allison | En `tests/bruno/collection`, ejecuta `bru run -r --env local`. Explica la reserva entre `order-service` e `inventory-service`, enseña el pedido aceptado y el caso de stock insuficiente. Muestra la lectura crítica que usa el ID devuelto, no un ID escrito a mano. | `POST` 201 y `X-Database-Node: PRIMARY`; rechazo de stock 400; `GET /api/orders/{orderId}` devuelve el mismo pedido por `PRIMARY`. |
+| 1:30–2:30 | Alisson | En `tests/bruno/collection`, ejecuta `bru run -r --env local`. Explica la reserva entre `order-service` e `inventory-service`, enseña el pedido aceptado y el caso de stock insuficiente. Muestra la lectura crítica que usa el ID devuelto, no un ID escrito a mano. | `POST` 201 y `X-Database-Node: PRIMARY`; rechazo de stock 400; `GET /api/orders/{orderId}` devuelve el mismo pedido por `PRIMARY`. |
 | 2:30–4:20 | Andy | Detiene `order-service-1`, observa lecturas y lo restaura. Después detiene `postgres-replica1`, espera la detección del probe, muestra lecturas desde la réplica disponible, lo restaura y verifica salud, WAL y reincorporación. | Durante el fallo de Orders, `X-Instance-Id`; durante el fallo de BD, `X-Database-Node`. Tras restaurar, `docker compose ps`, `pg_stat_replication` `streaming` y una lectura que vuelva a mostrar `REPLICA_1`. Salud Compose no equivale por sí sola a estar en rotación. |
 | 4:20–4:30 | Yandris | Resume las observaciones y límites; recuerda que el enlace se añadirá al README después de validar el acceso. | Sin afirmar garantías no medidas. |
 
@@ -16,7 +16,7 @@ Grabar como continuación del video anterior o como bloque independiente. Todo c
 
 | Tiempo | Responsable | Toma y narración | Señal que debe quedar visible |
 |---|---|---|---|
-| 0:00–0:25 | Allison | Portal de usuario: catálogo → producto → carrito → checkout → historial → detalle de la Saga. | Pedido nuevo en el historial con Saga `COMPLETED` y stock descontado (P11). |
+| 0:00–0:25 | Alisson | Portal de usuario: catálogo → producto → carrito → checkout → historial → detalle de la Saga. | Pedido nuevo en el historial con Saga `COMPLETED` y stock descontado (P11). |
 | 0:25–1:05 | Yandris | Panel `/monitoreo`: disponibilidad Java/Python/Go/RabbitMQ, procesos por estado y colas. Con el panel abierto, crea un pedido desde otra pestaña y deja que las transiciones lleguen solas. | Feed SSE con `STARTED → … → COMPLETED`; indicador «En vivo · SSE»; sin recargar (P12). |
 | 1:05–1:40 | Andy | Concurrencia: deja stock 2 y lanza tres pedidos simultáneos de 2 unidades (`npm run p13`). | 1 pedido creado, 2 rechazos `400`; stock 0; una sola reserva; sin sobreventa (P13). |
 | 1:40–2:10 | Gino | Reconexión: detiene el frontend, crea un pedido mientras está caído y lo vuelve a levantar. | La UI muestra «Reconectando»; al volver, el pedido perdido aparece por replay de `Last-Event-ID` (P14). |

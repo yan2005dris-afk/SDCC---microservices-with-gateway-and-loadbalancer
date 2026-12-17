@@ -4,7 +4,7 @@ Video de entrega del reto **Beyond the Browser**: demo real de la app Android
 Flutter offline-first en 5–8 minutos.
 
 - **Duración objetivo:** 7 min 30 s (mínimo 5, máximo 8).
-- **Participantes:** Yandris Rivera Torres, Gino Bermúdez, Allison Reyes y
+- **Participantes:** Yandris Rivera Torres, Gino Bermúdez, Alisson Reyes y
   Andy Alejandro. El reparto por bloques sigue la propuesta W1–W4 y se puede
   intercambiar.
 - **Formato:** grabación de pantalla del teléfono (APK real) combinada con planos
@@ -26,8 +26,8 @@ Flutter offline-first en 5–8 minutos.
 | 0:30–1:20 | Arquitectura | Yandris | Laptop: diagrama de `docs/arquitectura.md`. |
 | 1:20–2:05 | APK y login | Gino | Teléfono: instalar/abrir, login real. |
 | 2:05–2:50 | Consumo remoto | Gino | Teléfono + logs del Gateway. |
-| 2:50–3:35 | Almacenamiento local | Allison | Teléfono + consulta a SQLite. |
-| 3:35–4:35 | Modo avión, cierre y reapertura, datos guardados | Allison | Teléfono: modo avión, force stop, reapertura. |
+| 2:50–3:35 | Almacenamiento local | Alisson | Teléfono + consulta a SQLite. |
+| 3:35–4:35 | Modo avión, cierre y reapertura, datos guardados | Alisson | Teléfono: modo avión, force stop, reapertura. |
 | 4:35–5:25 | Checkout offline | Andy | Teléfono: carrito y resultado pendiente. |
 | 5:25–6:05 | Reconexión y sincronización | Andy | Teléfono + terminal del backend. |
 | 6:05–6:55 | Backend caído y recuperación | Andy / Gino | Teléfono + `docker compose stop/start`. |
@@ -106,7 +106,7 @@ Flutter offline-first en 5–8 minutos.
   peticiones en el log.
 - **Ojo:** no mostrar el token ni cabeceras `Authorization` completas.
 
-### 2:50–3:35 · Almacenamiento local (Allison)
+### 2:50–3:35 · Almacenamiento local (Alisson)
 
 - **Objetivo:** explicar que SQLite es la fuente de la UI.
 - **Plano:** teléfono y, si se graba la laptop, una consulta de solo lectura:
@@ -118,7 +118,7 @@ Flutter offline-first en 5–8 minutos.
   almacenamiento seguro. La lectura emite primero la caché y luego refresca.
 - **Señal visible:** tablas con filas y el token ausente.
 
-### 3:35–4:35 · Modo avión, cierre y reapertura, datos guardados (Allison)
+### 3:35–4:35 · Modo avión, cierre y reapertura, datos guardados (Alisson)
 
 - **Objetivo:** el corazón del reto offline-first.
 - **Planos:**

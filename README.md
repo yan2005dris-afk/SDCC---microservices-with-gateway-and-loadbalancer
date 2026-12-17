@@ -502,7 +502,7 @@ Proyecto desarrollado para la asignatura de **Aplicaciones Distribuidas (SDCC)**
 
 - **Yandris Rivera Torres** (`yan.2005dris@gmail.com`)
 - **Gino Bermúdez**
-- **Allison Reyes**
+- **Alisson Reyes**
 - **Andy Alejandro**
 
 - **Repositorio:** [SDCC---microservices-with-gateway-and-loadbalancer](https://github.com/yan2005dris-afk/SDCC---microservices-with-gateway-and-loadbalancer)

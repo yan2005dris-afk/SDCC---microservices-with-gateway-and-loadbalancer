@@ -11,7 +11,7 @@ Estrategia de entrega: Delegar a Junie con revisión de los resultados y el alca
 - README.md
 
 ## 3. Specs numeradas
-- **S1**: Preparar guion de 3–5 minutos con tiempos y reparto para Yandris, Gino, Allison y Andy.
+- **S1**: Preparar guion de 3–5 minutos con tiempos y reparto para Yandris, Gino, Alisson y Andy.
 - **S2**: Incluir comandos y señales observables para descubrimiento, balanceo, orden con reserva, escritura/lecturas, fallo y recuperación de instancia y réplica.
 - **S3**: Incluir pasos a cargo del equipo para grabar con voz, comprobar acceso público o compartido sin descarga y reemplazar el marcador del README con el enlace real.
 

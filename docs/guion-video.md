@@ -62,7 +62,7 @@
 
 ---
 
-## 3. Allison: Pedido, reserva de stock, escritura y lectura crítica (1:40 – 3:00)
+## 3. Alisson: Pedido, reserva de stock, escritura y lectura crítica (1:40 – 3:00)
 
 **Petición 4: crear un pedido (comunicación entre servicios)**
 

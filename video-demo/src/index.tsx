@@ -43,7 +43,7 @@ export const FullVideoPresentation: React.FC = () => {
         <SceneGinoLoadBalancer />
       </Series.Sequence>
 
-      {/* 3. Allison: Transacciones e Inventario (10 segundos) */}
+      {/* 3. Alisson: Transacciones e Inventario (10 segundos) */}
       <Series.Sequence durationInFrames={304}>
         <SceneAllisonTransactions />
       </Series.Sequence>

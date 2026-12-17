@@ -330,7 +330,7 @@ Cualquier cambio a un contrato se avisa en el chat del equipo antes de tocarlo.
 |---|---|---|---|---|
 | **W1 · Núcleo, infraestructura y CI** | Yandris | Scaffold Flutter, tema, shell de navegación, Riverpod, `dio`, almacenamiento seguro, conectividad, `AppDatabase`, workflow de la APK | App base con tabs que compila APK en CI y expone los servicios del núcleo | — |
 | **W2 · Autenticación y sesión** | Gino | `auth-service` (JWT, BCrypt, Dockerfile, Compose, ruta del Gateway), pantalla de login, token seguro, logout con limpieza | Login real, sesión persistida y cierre seguro | W1 (app); backend es independiente |
-| **W3 · Catálogo, pedidos y lectura offline** | Allison | DAOs de productos/pedidos/ítems/Sagas, repositorios local-first, pantallas de catálogo, producto, pedidos y Saga, última actualización y refresco | Lectura remota y offline de punta a punta | W1 |
+| **W3 · Catálogo, pedidos y lectura offline** | Alisson | DAOs de productos/pedidos/ítems/Sagas, repositorios local-first, pantallas de catálogo, producto, pedidos y Saga, última actualización y refresco | Lectura remota y offline de punta a punta | W1 |
 | **W4 · Carrito, checkout, escritura offline y sync** | Andy | Carrito, checkout, cola `pending_operations`, `SyncService`, reconciliación idempotente, degradación controlada | Compra online y diferida sin falsos éxitos | W1, W2, W3 |
 | **W5 · Documentación y evidencias** | Todos | README, `docs/arquitectura.md`, `docs/pruebas.md`, PDF de enlaces y video | Entrega completa | W1–W4 |
 

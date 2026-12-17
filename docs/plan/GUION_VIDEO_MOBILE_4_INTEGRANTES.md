@@ -27,11 +27,11 @@
 
 ---
 
-## Tramo 3 — Allison (`3:40 – 5:30`) · Carrito Offline, Cola Idempotente y Sincronización Automática (P06–P08)
+## Tramo 3 — Alisson (`3:40 – 5:30`) · Carrito Offline, Cola Idempotente y Sincronización Automática (P06–P08)
 
 *[Pantalla: flujo de `CartController` + `SharedPreferencesCartStorage`, checkout offline (`pending_operations`) y actualización de stock tras reconectar.]*
 
-> Hola, soy Allison. El carrito se persiste localmente en `SharedPreferencesCartStorage` para sobrevivir reinicios de la app.  
+> Hola, soy Alisson. El carrito se persiste localmente en `SharedPreferencesCartStorage` para sobrevivir reinicios de la app.  
 > En **P06**, realizamos un checkout completo sin conexión a internet: la app nunca miente diciendo que el pedido fue creado; en su lugar lo marca como **"Pendiente de sincronizar"**, conserva el carrito y guarda la operación en `pending_operations` con un `Idempotency-Key` único.  
 > En **P07 y P08**, al reconectar el Wi-Fi, el sincronizador vacía la cola automáticamente enviando la petición con su `Idempotency-Key` para evitar duplicados. Al refrescar el catálogo, verificamos el cambio real en el servidor: el stock de `PROD-003` bajó de **100 a 99**.
 
