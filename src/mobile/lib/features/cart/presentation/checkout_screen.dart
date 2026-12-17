@@ -13,8 +13,9 @@ import 'amount_format.dart';
 /// Checkout: envía el carrito y muestra sin ambigüedad el resultado.
 ///
 /// - Confirmado: el backend respondió; el carrito ya se vació.
-/// - Pendiente: no hubo respuesta; la operación quedó en cola y **no** se
-///   afirma que el pedido exista.
+/// - Pendiente: no hubo respuesta; el pedido quedó registrado en la cola
+///   local, el carrito se vació y **no** se afirma que exista en el servidor.
+///   Su estado en vivo se sigue en Pedidos.
 /// - Rechazado: el servidor dio un mensaje definitivo; el carrito se conserva.
 class CheckoutScreen extends ConsumerWidget {
   const CheckoutScreen({super.key});
@@ -36,7 +37,10 @@ class CheckoutScreen extends ConsumerWidget {
     } else if (outcome is CheckoutConfirmed) {
       result = _ConfirmedCard(outcome: outcome);
     } else if (outcome is CheckoutPending) {
-      result = _PendingCard(outcome: outcome);
+      result = _PendingCard(
+        outcome: outcome,
+        onViewOrders: () => context.go('/orders'),
+      );
     } else if (outcome is CheckoutRejected) {
       result = _RejectedCard(
         outcome: outcome,
@@ -219,9 +223,10 @@ class _ConfirmedCard extends StatelessWidget {
 }
 
 class _PendingCard extends StatelessWidget {
-  const _PendingCard({required this.outcome});
+  const _PendingCard({required this.outcome, required this.onViewOrders});
 
   final CheckoutPending outcome;
+  final VoidCallback onViewOrders;
 
   @override
   Widget build(BuildContext context) {
@@ -231,14 +236,15 @@ class _PendingCard extends StatelessWidget {
       background: theme.colorScheme.tertiaryContainer,
       foreground: theme.colorScheme.onTertiaryContainer,
       icon: Icons.schedule,
-      title: 'Pendiente de sincronizar',
+      title: 'Pedido registrado · pendiente de sincronizar',
       children: [
         const Text(
-          'No hay confirmación del servidor todavía: la operación quedó en la '
-          'cola local y se enviará automáticamente cuando vuelva la conexión.',
+          'Tu pedido quedó guardado en el teléfono y se enviará '
+          'automáticamente cuando vuelva la conexión. Aún no hay '
+          'confirmación del servidor.',
         ),
         const SizedBox(height: 8),
-        const Text('El carrito se conserva.'),
+        const Text('Puedes seguir su estado en Pedidos.'),
         for (final (index, operation) in outcome.pendingOperations.indexed)
           if (operation.lastError != null)
             Padding(
@@ -253,6 +259,12 @@ class _PendingCard extends StatelessWidget {
           const SizedBox(height: 8),
           for (final order in outcome.confirmedOrders) _OrderLine(order: order),
         ],
+        const SizedBox(height: 12),
+        FilledButton(
+          key: const Key('checkout_pending_view_orders'),
+          onPressed: onViewOrders,
+          child: const Text('Ver mis pedidos'),
+        ),
       ],
     );
   }

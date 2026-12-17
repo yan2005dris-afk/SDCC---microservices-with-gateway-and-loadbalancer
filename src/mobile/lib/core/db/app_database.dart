@@ -18,7 +18,11 @@ class AppDatabase {
   static const databaseName = 'sdcc_mobile.db';
 
   /// Versión actual del esquema.
-  static const schemaVersion = 1;
+  ///
+  /// - v1: esquema inicial del plan maestro móvil.
+  /// - v2: `pending_operations.status` y `next_retry_at` (D12): el rechazo
+  ///   definitivo y la hora del próximo reintento sobreviven a un reinicio.
+  static const schemaVersion = 2;
 
   /// Tablas con datos de usuario que se vacían al cerrar sesión (RF12).
   ///
@@ -91,6 +95,9 @@ class AppDatabase {
       batch.execute(statement);
     }
     await batch.commit(noResult: true);
+    // Una instalación nueva recorre las mismas migraciones que una existente:
+    // así ambas terminan exactamente con el mismo esquema.
+    await _onUpgrade(db, 1, version);
   }
 
   Future<void> _onUpgrade(Database db, int oldVersion, int newVersion) async {
@@ -98,7 +105,7 @@ class AppDatabase {
     // ...) y sube `schemaVersion` a la vez. Nunca edites el esquema v1 en su
     // sitio: las bases ya instaladas solo avanzan por migraciones.
     final migrations = <int, Future<void> Function(Database)>{
-      // 2: _migrateToV2,
+      2: _migrateToV2,
     };
     for (var target = oldVersion + 1; target <= newVersion; target++) {
       final migrate = migrations[target];
@@ -109,6 +116,26 @@ class AppDatabase {
       }
       await migrate(db);
     }
+  }
+
+  /// v2: estado persistente de la cola de sincronización.
+  ///
+  /// `status` distingue `pending` (se enviará) de `failed` (rechazo
+  /// definitivo, espera una decisión del usuario) y `next_retry_at` guarda
+  /// cuándo toca el siguiente reintento. Las filas existentes quedan como
+  /// `pending` sin espera: se reintentan en el próximo flush, como antes.
+  static Future<void> _migrateToV2(Database db) async {
+    final batch = db.batch()
+      ..execute(
+        "ALTER TABLE pending_operations ADD COLUMN status TEXT NOT NULL "
+        "DEFAULT 'pending'",
+      )
+      ..execute('ALTER TABLE pending_operations ADD COLUMN next_retry_at TEXT')
+      ..execute(
+        'CREATE INDEX idx_pending_operations_status '
+        'ON pending_operations(status)',
+      );
+    await batch.commit(noResult: true);
   }
 
   /// Esquema v1: tablas e índices del contrato congelado.

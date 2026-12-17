@@ -1,5 +1,7 @@
 import 'package:dio/dio.dart';
 import 'package:sdcc_mobile/core/config/app_config.dart';
+import 'package:sdcc_mobile/core/connectivity/connection_status.dart';
+import 'package:sdcc_mobile/core/network/reachability_interceptor.dart';
 import 'package:sdcc_mobile/core/network/safe_log_interceptor.dart';
 import 'package:sdcc_mobile/core/network/token_interceptor.dart';
 import 'package:sdcc_mobile/core/network/unauthorized_interceptor.dart';
@@ -17,6 +19,8 @@ const apiReceiveTimeout = Duration(seconds: 30);
 /// - Interceptor de token desde [TokenStore] y logging que redacta secretos.
 /// - Si [onUnauthorized] se indica, un 401 de una petición con sesión lo invoca
 ///   (el login queda excluido: allí 401 son credenciales incorrectas).
+/// - Si [reachability] se indica, cada respuesta o fallo alimenta la señal
+///   pasiva de conectividad.
 /// - Los errores se traducen con `mapDioException` en la capa de repositorios.
 Dio createApiClient({
   required TokenStore tokenStore,
@@ -24,6 +28,7 @@ Dio createApiClient({
   LogWriter? logWriter,
   bool? enableLogging,
   void Function()? onUnauthorized,
+  ReachabilitySignal? reachability,
 }) {
   final dio = Dio(
     BaseOptions(
@@ -37,6 +42,7 @@ Dio createApiClient({
     TokenInterceptor(tokenStore: tokenStore),
     if (onUnauthorized != null)
       UnauthorizedInterceptor(onUnauthorized: onUnauthorized),
+    if (reachability != null) ReachabilityInterceptor(signal: reachability),
     SafeLogInterceptor(writer: logWriter, enabled: enableLogging),
   ]);
   return dio;

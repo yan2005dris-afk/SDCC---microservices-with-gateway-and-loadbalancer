@@ -88,6 +88,7 @@ class OrderRepositoryImpl implements OrderRepository {
   Future<CreateOrderResult> createOrder({
     required String productCode,
     required int quantity,
+    String? checkoutId,
   }) async {
     final command = CreateOrderCommand(
       productCode: productCode,
@@ -100,7 +101,9 @@ class OrderRepositoryImpl implements OrderRepository {
     final connectivity = _connectivity;
     if (connectivity != null &&
         connectivity.current == ConnectionStatus.offlineDevice) {
-      return OrderPending(await _enqueue(command, idempotencyKey));
+      return OrderPending(
+        await _enqueue(command, idempotencyKey, checkoutId: checkoutId),
+      );
     }
 
     try {
@@ -114,7 +117,12 @@ class OrderRepositoryImpl implements OrderRepository {
       // 408/429 son reintentables; el resto de 4xx es un rechazo definitivo.
       if (error.statusCode == 408 || error.statusCode == 429) {
         return OrderPending(
-          await _enqueue(command, idempotencyKey, error: error.message),
+          await _enqueue(
+            command,
+            idempotencyKey,
+            error: error.message,
+            checkoutId: checkoutId,
+          ),
         );
       }
       return OrderRejected(error.message);
@@ -123,11 +131,21 @@ class OrderRepositoryImpl implements OrderRepository {
     } on AppException catch (error) {
       // Timeout, red o 5xx: el resultado remoto es desconocido. Nunca éxito.
       return OrderPending(
-        await _enqueue(command, idempotencyKey, error: error.message),
+        await _enqueue(
+          command,
+          idempotencyKey,
+          error: error.message,
+          checkoutId: checkoutId,
+        ),
       );
     } on TimeoutException catch (error) {
       return OrderPending(
-        await _enqueue(command, idempotencyKey, error: error.message),
+        await _enqueue(
+          command,
+          idempotencyKey,
+          error: error.message,
+          checkoutId: checkoutId,
+        ),
       );
     }
   }
@@ -147,10 +165,16 @@ class OrderRepositoryImpl implements OrderRepository {
     CreateOrderCommand command,
     String idempotencyKey, {
     String? error,
+    String? checkoutId,
   }) async {
     final operation = PendingOperation(
       type: PendingOperationType.createOrder,
-      payload: jsonEncode(command.toJson()),
+      // `checkoutId` es metadato local: SyncService arma el comando solo con
+      // los campos del pedido, así que nunca llega al backend.
+      payload: jsonEncode({
+        ...command.toJson(),
+        if (checkoutId != null) PendingOperationPayload.checkoutId: checkoutId,
+      }),
       idempotencyKey: idempotencyKey,
       createdAt: DateTime.now().toUtc(),
       lastError: error,

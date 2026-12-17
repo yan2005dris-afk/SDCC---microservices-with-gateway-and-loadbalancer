@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:sdcc_mobile/data/models/product.dart';
 import 'package:sdcc_mobile/features/cart/application/cart_controller.dart';
 import 'package:sdcc_mobile/features/cart/domain/cart.dart';
 
@@ -141,6 +142,83 @@ void main() {
 
       expect(current().isEmpty, isTrue);
       expect(storage.cart.isEmpty, isTrue);
+    });
+  });
+
+  group('reconciliación tras un checkout interrumpido', () {
+    ProviderContainer containerWith({required bool queued}) {
+      storage = FakeCartStorage(const Cart().addItem(laptop))
+        ..checkoutInProgress = 'checkout-1';
+      final container = ProviderContainer(
+        overrides: [
+          cartStorageProvider.overrideWithValue(storage),
+          pendingCheckoutLookupProvider.overrideWithValue(
+            (id) async => queued && id == 'checkout-1',
+          ),
+        ],
+      );
+      addTearDown(container.dispose);
+      return container;
+    }
+
+    test('si las líneas ya están en la cola, vacía el carrito', () async {
+      final container = containerWith(queued: true);
+
+      final cart = await container.read(cartControllerProvider.future);
+
+      expect(cart.isEmpty, isTrue);
+      expect(storage.cart.isEmpty, isTrue);
+      expect(storage.checkoutInProgress, isNull);
+    });
+
+    test('si no llegaron a la cola, conserva el carrito', () async {
+      final container = containerWith(queued: false);
+
+      final cart = await container.read(cartControllerProvider.future);
+
+      expect(cart.isEmpty, isFalse);
+      expect(storage.checkoutInProgress, isNull);
+    });
+  });
+
+  group('restaurar una línea de un pedido rechazado', () {
+    ProviderContainer containerWith({Product? cached}) {
+      storage = FakeCartStorage(const Cart());
+      final container = ProviderContainer(
+        overrides: [
+          cartStorageProvider.overrideWithValue(storage),
+          cartProductLookupProvider.overrideWithValue((code) async => cached),
+        ],
+      );
+      addTearDown(container.dispose);
+      return container;
+    }
+
+    test('usa nombre y precio del catálogo local', () async {
+      final container = containerWith(cached: laptop);
+      await container.read(cartControllerProvider.future);
+
+      await container
+          .read(cartControllerProvider.notifier)
+          .restoreLine(productCode: laptop.productCode, quantity: 2);
+
+      final item = storage.cart.itemByCode(laptop.productCode);
+      expect(item?.quantity, 2);
+      expect(item?.name, laptop.name);
+      expect(item?.unitPrice, laptop.unitPrice);
+    });
+
+    test('sin catálogo en caché conserva la línea con su código', () async {
+      final container = containerWith();
+      await container.read(cartControllerProvider.future);
+
+      await container
+          .read(cartControllerProvider.notifier)
+          .restoreLine(productCode: 'PROD-999', quantity: 1);
+
+      final item = storage.cart.itemByCode('PROD-999');
+      expect(item?.quantity, 1);
+      expect(item?.name, 'PROD-999');
     });
   });
 }

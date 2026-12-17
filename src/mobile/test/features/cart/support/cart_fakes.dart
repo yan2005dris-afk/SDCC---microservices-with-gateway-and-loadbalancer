@@ -31,6 +31,16 @@ class FakeCartStorage implements CartStorage {
     if (error != null) throw error;
     cart = value;
   }
+
+  String? checkoutInProgress;
+
+  @override
+  Future<String?> loadCheckoutInProgress() async => checkoutInProgress;
+
+  @override
+  Future<void> saveCheckoutInProgress(String? checkoutId) async {
+    checkoutInProgress = checkoutId;
+  }
 }
 
 /// Repositorio de pedidos falso: controla resultados, errores y espera.
@@ -52,6 +62,7 @@ class FakeOrderRepository implements OrderRepository {
   Future<CreateOrderResult> createOrder({
     required String productCode,
     required int quantity,
+    String? checkoutId,
   }) async {
     calls.add((productCode: productCode, quantity: quantity));
     final blocker = gate;

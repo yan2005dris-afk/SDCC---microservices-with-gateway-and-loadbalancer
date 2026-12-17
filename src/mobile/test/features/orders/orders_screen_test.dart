@@ -4,7 +4,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:sdcc_mobile/core/connectivity/connection_status.dart';
 import 'package:sdcc_mobile/data/models/order.dart';
+import 'package:sdcc_mobile/data/models/pending_operation.dart';
 import 'package:sdcc_mobile/data/repositories/saga_repository.dart';
+import 'package:sdcc_mobile/features/orders/application/pending_order_actions.dart';
 import 'package:sdcc_mobile/features/orders/presentation/orders_screen.dart';
 
 import 'support/orders_fakes.dart';
@@ -171,5 +173,117 @@ void main() {
 
     expect(find.text('ORD-101'), findsOneWidget);
     expect(find.byKey(const Key('orders_empty_state')), findsNothing);
+  });
+
+  group('pedidos de la cola local', () {
+    PendingOperation queued({
+      required String key,
+      PendingOperationStatus status = PendingOperationStatus.pending,
+      String? lastError,
+    }) => PendingOperation(
+      id: key.hashCode,
+      type: 'CREATE_ORDER',
+      payload: '{"productCode":"PROD-001","quantity":2}',
+      idempotencyKey: key,
+      createdAt: DateTime(2026, 12, 17, 9),
+      lastError: lastError,
+      status: status,
+    );
+
+    testWidgets('un pendiente no ofrece restaurar ni descartar', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        buildOrdersApp(
+          dependencies: fakeOrdersDependencies(
+            pendingOperations: Stream.value([queued(key: 'k-pending')]),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Pendiente de sincronizar'), findsOneWidget);
+      expect(find.text('PROD-001 × 2'), findsOneWidget);
+      expect(
+        find.byKey(const Key('pending_order_restore_k-pending')),
+        findsNothing,
+      );
+    });
+
+    testWidgets('un rechazado muestra el motivo y permite restaurarlo', (
+      tester,
+    ) async {
+      final restored = <String>[];
+      final discarded = <int>[];
+      final rejected = queued(
+        key: 'k-rejected',
+        status: PendingOperationStatus.failed,
+        lastError: 'Stock insuficiente',
+      );
+      await tester.pumpWidget(
+        buildOrdersApp(
+          dependencies: fakeOrdersDependencies(
+            pendingOperations: Stream.value([rejected]),
+          ),
+          // En la app la pantalla vive dentro del Scaffold del shell.
+          home: const Scaffold(body: OrdersScreen()),
+          overrides: [
+            pendingOrderActionsProvider.overrideWithValue(
+              PendingOrderActions(
+                restoreLine: ({required productCode, required quantity}) async =>
+                    restored.add('$productCode×$quantity'),
+                discard: (id) async => discarded.add(id),
+              ),
+            ),
+          ],
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Rechazado por el servidor'), findsOneWidget);
+      expect(find.text('Motivo: Stock insuficiente'), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('pending_order_restore_k-rejected')));
+      await tester.pumpAndSettle();
+
+      expect(restored, ['PROD-001×2']);
+      expect(discarded, [rejected.id]);
+      expect(find.text('Producto devuelto al carrito.'), findsOneWidget);
+    });
+
+    testWidgets('descartar un rechazado no toca el carrito', (tester) async {
+      final restored = <String>[];
+      final discarded = <int>[];
+      final rejected = queued(
+        key: 'k-discard',
+        status: PendingOperationStatus.failed,
+        lastError: 'Producto no disponible',
+      );
+      await tester.pumpWidget(
+        buildOrdersApp(
+          dependencies: fakeOrdersDependencies(
+            pendingOperations: Stream.value([rejected]),
+          ),
+          // En la app la pantalla vive dentro del Scaffold del shell.
+          home: const Scaffold(body: OrdersScreen()),
+          overrides: [
+            pendingOrderActionsProvider.overrideWithValue(
+              PendingOrderActions(
+                restoreLine: ({required productCode, required quantity}) async =>
+                    restored.add(productCode),
+                discard: (id) async => discarded.add(id),
+              ),
+            ),
+          ],
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const Key('pending_order_discard_k-discard')));
+      await tester.pumpAndSettle();
+
+      expect(restored, isEmpty);
+      expect(discarded, [rejected.id]);
+    });
   });
 }

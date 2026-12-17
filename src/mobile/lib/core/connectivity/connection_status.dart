@@ -23,3 +23,15 @@ abstract class ConnectivityService {
   /// Fuerza una comprobación red + backend y devuelve el estado resultante.
   Future<ConnectionStatus> checkNow();
 }
+
+/// Señal pasiva de alcanzabilidad que alimenta la capa HTTP.
+///
+/// La implementa el servicio de conectividad; el interceptor de `dio` solo
+/// depende de esta interfaz (no conoce probes ni streams).
+abstract class ReachabilitySignal {
+  /// El backend respondió (cualquier código HTTP).
+  void reportReachable();
+
+  /// Error de red, timeout o 5xx: posible caída, a confirmar con un probe.
+  void reportUnreachable();
+}

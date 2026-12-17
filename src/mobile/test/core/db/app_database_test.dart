@@ -106,6 +106,8 @@ void main() {
       'created_at',
       'attempts',
       'last_error',
+      'status',
+      'next_retry_at',
     ]);
     expect(await columnsOf('sync_metadata'), ['key', 'value']);
   });
@@ -129,6 +131,58 @@ void main() {
 
     expect(row['attempts'], 0);
     expect(row['last_error'], isNull);
+    expect(row['status'], 'pending');
+    expect(row['next_retry_at'], isNull);
+  });
+
+  test('migra una base v1 instalada a v2 sin perder la cola', () async {
+    final path = p.join(
+      (await Directory.systemTemp.createTemp('sdcc_v1_')).path,
+      'v1.db',
+    );
+    addTearDown(() => databaseFactoryFfi.deleteDatabase(path));
+
+    // Base v1 tal como la dejó la versión anterior de la app.
+    final v1 = await databaseFactoryFfi.openDatabase(
+      path,
+      options: OpenDatabaseOptions(
+        version: 1,
+        onCreate: (db, _) async {
+          await db.execute('''
+CREATE TABLE pending_operations(
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  type TEXT,
+  payload TEXT,
+  idempotency_key TEXT UNIQUE,
+  created_at TEXT,
+  attempts INTEGER NOT NULL DEFAULT 0,
+  last_error TEXT
+)''');
+          await db.insert('pending_operations', {
+            'type': 'CREATE_ORDER',
+            'payload': '{"productCode":"SKU-1","quantity":1}',
+            'idempotency_key': 'key-v1',
+            'created_at': '2026-01-01T00:00:00Z',
+            'attempts': 3,
+          });
+        },
+      ),
+    );
+    await v1.close();
+
+    final upgraded = AppDatabase(
+      factory: databaseFactoryFfi,
+      databasePath: path,
+    );
+    addTearDown(upgraded.close);
+    final db = await upgraded.database;
+
+    expect(await db.getVersion(), 2);
+    final row = (await db.query('pending_operations')).single;
+    expect(row['idempotency_key'], 'key-v1');
+    expect(row['attempts'], 3);
+    expect(row['status'], 'pending');
+    expect(row['next_retry_at'], isNull);
   });
 
   test('orders.order_number y pending_operations.idempotency_key son únicos',

@@ -1,11 +1,13 @@
 import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:material_ui/material_ui.dart';
 import 'package:sdcc_mobile/app/app_theme.dart';
 import 'package:sdcc_mobile/core/connectivity/connection_status.dart';
 import 'package:sdcc_mobile/data/models/order.dart';
 import 'package:sdcc_mobile/data/models/order_item.dart';
+import 'package:sdcc_mobile/data/models/pending_operation.dart';
 import 'package:sdcc_mobile/data/models/saga.dart';
 import 'package:sdcc_mobile/data/repositories/data_source.dart';
 import 'package:sdcc_mobile/data/repositories/order_repository.dart';
@@ -40,6 +42,7 @@ class FakeOrderRepository implements OrderRepository {
   Future<CreateOrderResult> createOrder({
     required String productCode,
     required int quantity,
+    String? checkoutId,
   }) async => throw UnimplementedError('No se usa en pruebas de lectura');
 
   @override
@@ -140,21 +143,25 @@ OrdersDependencies fakeOrdersDependencies({
   SagaRepository? sagas,
   ConnectivityService? connectivity,
   Stream<DateTime?>? ordersLastUpdated,
+  Stream<List<PendingOperation>>? pendingOperations,
 }) => OrdersDependencies(
   orders: orders ?? FakeOrderRepository(),
   sagas: sagas ?? FakeSagaRepository(),
   connectivity: connectivity ?? FakeConnectivityService(),
   ordersLastUpdated:
       ordersLastUpdated ?? Stream.value(DateTime(2026, 1, 2, 3, 4)),
+  pendingOperations: pendingOperations,
 );
 
 /// App mínima con las dependencias de pedidos sustituidas.
 Widget buildOrdersApp({
   required OrdersDependencies dependencies,
   Widget? home,
+  List<Override> overrides = const [],
 }) => ProviderScope(
   overrides: [
     ordersDependenciesProvider.overrideWithValue(AsyncValue.data(dependencies)),
+    ...overrides,
   ],
   child: MaterialApp(theme: AppTheme.light, home: home ?? const OrdersScreen()),
 );

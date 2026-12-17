@@ -8,9 +8,11 @@ import 'package:sdcc_mobile/data/models/pending_operation.dart';
 import 'package:sdcc_mobile/data/remote/order_api.dart';
 import 'package:sdcc_mobile/data/repositories/order_repository.dart';
 import 'package:sdcc_mobile/data/repositories/order_repository_impl.dart';
+import 'package:uuid/uuid.dart';
 
 import '../domain/cart.dart';
 import '../domain/checkout_outcome.dart';
+import '../data/cart_storage.dart';
 import 'cart_controller.dart';
 
 /// Repositorio de pedidos que usa el checkout.
@@ -31,10 +33,20 @@ final checkoutOrderRepositoryProvider = FutureProvider<OrderRepository>((
 });
 
 /// Estado del último intento de checkout (`null` = listo para enviar).
+///
+/// Se descarta al salir de la pantalla: el resultado es efímero y la verdad
+/// duradera vive en la cola local y en el historial de pedidos.
 final checkoutControllerProvider =
     AsyncNotifierProvider<CheckoutController, CheckoutOutcome?>(
       CheckoutController.new,
+      isAutoDispose: true,
     );
+
+/// Genera el identificador de cada checkout (inyectable en tests).
+final checkoutIdGeneratorProvider = Provider<String Function()>(
+  (ref) =>
+      () => const Uuid().v4(),
+);
 
 /// Envía las líneas del carrito y clasifica el resultado sin falsos éxitos.
 class CheckoutController extends AsyncNotifier<CheckoutOutcome?> {
@@ -51,6 +63,19 @@ class CheckoutController extends AsyncNotifier<CheckoutOutcome?> {
   }
 
   Future<CheckoutOutcome> _submit(Cart cart) async {
+    final storage = ref.read(cartStorageProvider);
+    final checkoutId = ref.read(checkoutIdGeneratorProvider)();
+    // Diario de recuperación: si la app se cierra antes de vaciar el carrito,
+    // al arrancar se reconcilia con la cola por este id.
+    await _journal(storage, checkoutId);
+    try {
+      return await _sendLines(cart, checkoutId);
+    } finally {
+      await _journal(storage, null);
+    }
+  }
+
+  Future<CheckoutOutcome> _sendLines(Cart cart, String checkoutId) async {
     final repository = await ref.read(checkoutOrderRepositoryProvider.future);
     final confirmed = <Order>[];
     final pending = <PendingOperation>[];
@@ -60,6 +85,7 @@ class CheckoutController extends AsyncNotifier<CheckoutOutcome?> {
       final result = await repository.createOrder(
         productCode: item.productCode,
         quantity: item.quantity,
+        checkoutId: checkoutId,
       );
       switch (result) {
         case OrderConfirmed(:final order):
@@ -80,18 +106,28 @@ class CheckoutController extends AsyncNotifier<CheckoutOutcome?> {
         pendingOperations: pending,
       );
     }
+    // Cada línea quedó confirmada o registrada en la cola durable con su
+    // Idempotency-Key: el carrito ya no hace falta. Conservarlo permitiría
+    // volver a comprar lo mismo y duplicar el pedido.
+    if (ref.mounted) {
+      await ref.read(cartControllerProvider.notifier).clear();
+    }
     if (pending.isNotEmpty) {
       return CheckoutPending(
         confirmedOrders: confirmed,
         pendingOperations: pending,
       );
     }
-
-    // Solo se vacía el carrito cuando el backend confirmó todas las líneas.
-    if (ref.mounted) {
-      await ref.read(cartControllerProvider.notifier).clear();
-    }
     return CheckoutConfirmed(confirmedOrders: confirmed);
+  }
+
+  static Future<void> _journal(CartStorage storage, String? checkoutId) async {
+    try {
+      await storage.saveCheckoutInProgress(checkoutId);
+    } catch (_) {
+      // Best effort: sin diario solo se pierde la reconciliación tras un
+      // cierre inesperado, nunca el pedido.
+    }
   }
 
   /// Vuelve al estado inicial para reintentar tras un rechazo o un error.

@@ -48,14 +48,16 @@ void main() {
     await network.dispose();
   });
 
-  test('sin red en el dispositivo → offlineDevice y no sonda el backend',
-      () async {
-    network.hasNetworkValue = false;
+  test(
+    'sin red en el dispositivo → offlineDevice y no sonda el backend',
+    () async {
+      network.hasNetworkValue = false;
 
-    expect(await service.checkNow(), ConnectionStatus.offlineDevice);
-    expect(service.current, ConnectionStatus.offlineDevice);
-    expect(probeCalls, 0);
-  });
+      expect(await service.checkNow(), ConnectionStatus.offlineDevice);
+      expect(service.current, ConnectionStatus.offlineDevice);
+      expect(probeCalls, 0);
+    },
+  );
 
   test('con red y backend sano → online', () async {
     expect(await service.checkNow(), ConnectionStatus.online);
@@ -92,10 +94,7 @@ void main() {
     network.emit(false); // pierde la red → offlineDevice
     await Future<void>.delayed(Duration.zero);
 
-    expect(events, [
-      ConnectionStatus.online,
-      ConnectionStatus.offlineDevice,
-    ]);
+    expect(events, [ConnectionStatus.online, ConnectionStatus.offlineDevice]);
     expect(service.current, ConnectionStatus.offlineDevice);
   });
 
@@ -109,5 +108,70 @@ void main() {
     // El listener ya lanzó la comprobación; checkNow se une a ella.
     expect(await service.checkNow(), ConnectionStatus.online);
     expect(service.current, ConnectionStatus.online);
+  });
+
+  group('reintentos y señal pasiva', () {
+    late DefaultConnectivityService retrying;
+
+    setUp(() {
+      retrying = DefaultConnectivityService(
+        networkSource: network,
+        backendProbe: () async {
+          probeCalls++;
+          return backendUp;
+        },
+        retryDelay: (_) => const Duration(milliseconds: 10),
+      );
+    });
+
+    tearDown(() => retrying.dispose());
+
+    test('primer probe fallido al reconectar → se recupera solo', () async {
+      backendUp = false;
+      expect(await retrying.checkNow(), ConnectionStatus.backendUnavailable);
+
+      // El backend ya responde, pero la red no vuelve a cambiar: solo el
+      // reintento programado puede corregir el estado.
+      backendUp = true;
+      final online = retrying.changes.firstWhere(
+        (status) => status == ConnectionStatus.online,
+      );
+      await online.timeout(const Duration(seconds: 2));
+
+      expect(retrying.current, ConnectionStatus.online);
+      expect(probeCalls, greaterThanOrEqualTo(2));
+    });
+
+    test('online → no programa más probes', () async {
+      expect(await retrying.checkNow(), ConnectionStatus.online);
+      final calls = probeCalls;
+
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+
+      expect(probeCalls, calls);
+    });
+
+    test('una respuesta HTTP del backend marca online sin probe', () async {
+      backendUp = false;
+      await retrying.checkNow();
+      final calls = probeCalls;
+
+      retrying.reportReachable();
+
+      expect(retrying.current, ConnectionStatus.online);
+      expect(probeCalls, calls);
+    });
+
+    test('un fallo HTTP estando online se confirma con un probe', () async {
+      await retrying.checkNow();
+      backendUp = false;
+
+      retrying.reportUnreachable();
+      await retrying.changes.firstWhere(
+        (status) => status == ConnectionStatus.backendUnavailable,
+      );
+
+      expect(retrying.current, ConnectionStatus.backendUnavailable);
+    });
   });
 }

@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:sdcc_mobile/data/models/order.dart';
+import 'package:sdcc_mobile/data/models/pending_operation.dart';
 import 'package:sdcc_mobile/data/repositories/saga_repository.dart';
 
 import 'orders_dependencies.dart';
@@ -9,6 +10,23 @@ import 'orders_dependencies.dart';
 final ordersHistoryProvider = StreamProvider<List<Order>>((ref) async* {
   final dependencies = await ref.watch(ordersDependenciesProvider.future);
   yield* dependencies.orders.watchOrders();
+}, retry: noAutomaticRetry);
+
+/// Pedidos hechos sin conexión que siguen en la cola local.
+///
+/// Es el modelo de lectura de los pendientes: se deriva de `pending_operations`
+/// (nunca se escriben en la caché de `orders`, que el refresco reemplaza).
+/// Cuando la sincronización los envía, desaparecen solos de aquí.
+final pendingOrdersProvider = StreamProvider<List<PendingOperation>>((
+  ref,
+) async* {
+  final dependencies = await ref.watch(ordersDependenciesProvider.future);
+  final pending = dependencies.pendingOperations;
+  if (pending == null) {
+    yield const [];
+    return;
+  }
+  yield* pending;
 }, retry: noAutomaticRetry);
 
 /// Fecha de la última sincronización del historial (`sync_metadata`).

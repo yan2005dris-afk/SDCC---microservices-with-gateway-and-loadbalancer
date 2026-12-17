@@ -123,5 +123,5 @@ evidencias/mobile/screenshots/P10-recuperacion-sin-reinstalar.jpg
 | Evidencia | Estado |
 |---|---|
 | Resultados y capturas de P01–P10 | ✅ Realizado (2026-12-16) — [evidencias/mobile/README.md](evidencias/mobile/README.md) |
-| Enlace al APK | ✅ Realizado — [sdcc-ecommerce.apk](https://github.com/yan2005dris-afk/SDCC---microservices-with-gateway-and-loadbalancer/releases/latest/download/sdcc-ecommerce.apk) (release `mobile-v1.0.0`) |
+| Enlace al APK | ✅ Realizado — [sdcc-ecommerce.apk](https://github.com/yan2005dris-afk/SDCC---microservices-with-gateway-and-loadbalancer/releases/latest/download/sdcc-ecommerce.apk) (release `mobile-v1.1.0`) |
 | Video de la demo (P01–P10) | PENDIENTE |

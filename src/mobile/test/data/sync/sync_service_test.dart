@@ -10,6 +10,7 @@ import 'package:sdcc_mobile/data/local/pending_operation_dao.dart';
 import 'package:sdcc_mobile/data/models/order.dart';
 import 'package:sdcc_mobile/data/models/pending_operation.dart';
 import 'package:sdcc_mobile/data/remote/order_api.dart';
+import 'package:sdcc_mobile/data/repositories/create_order_handler.dart';
 import 'package:sdcc_mobile/data/repositories/pending_operation_types.dart';
 import 'package:sdcc_mobile/data/sync/sync_service.dart';
 import 'package:sdcc_mobile/data/sync/sync_status.dart';
@@ -133,7 +134,7 @@ void main() {
     service = SyncService(
       pendingOperations: dao,
       connectivity: connectivity,
-      orderApi: api,
+      handlers: [CreateOrderHandler(api)],
       // La pausa real entre reintentos se sustituye por un registro.
       delay: (duration) async => waits.add(duration),
     );
@@ -277,7 +278,7 @@ void main() {
     final offlineService = SyncService(
       pendingOperations: dao,
       connectivity: connectivity,
-      orderApi: api,
+      handlers: [CreateOrderHandler(api)],
       delay: (duration) async {
         waits.add(duration);
         connectivity.emit(ConnectionStatus.offlineDevice);
@@ -308,7 +309,7 @@ void main() {
     final autoService = SyncService(
       pendingOperations: failingDao,
       connectivity: connectivity,
-      orderApi: api,
+      handlers: [CreateOrderHandler(api)],
     );
     addTearDown(autoService.dispose);
 
@@ -404,6 +405,125 @@ void main() {
     await waitUntil(() => !statuses.last.syncing && statuses.last.pending == 0);
     expect(api.calls, 1);
     await subscription.cancel();
+  });
+
+  group('estado persistente de la cola (esquema v2)', () {
+    test('un rechazo definitivo queda como failed y sobrevive al reinicio',
+        () async {
+      await dao.enqueue(operation(key: 'key-422'));
+      api.failures.add(const RejectedException('Sin stock', statusCode: 422));
+
+      await service.syncNow(retryFailed: false);
+
+      final stored = (await dao.listPending()).single;
+      expect(stored.status, PendingOperationStatus.failed);
+      expect(stored.isFailed, isTrue);
+
+      // Una instancia nueva (app reiniciada) no lo reintenta sola.
+      final restarted = SyncService(
+        pendingOperations: dao,
+        connectivity: connectivity,
+        handlers: [CreateOrderHandler(api)],
+        delay: (duration) async => waits.add(duration),
+      );
+      addTearDown(restarted.dispose);
+      await restarted.syncNow(retryFailed: false);
+
+      expect(api.calls, 1);
+      expect(restarted.currentStatus.failed, 1);
+      expect(restarted.currentStatus.pending, 1);
+    });
+
+    test('un fallo transitorio guarda next_retry_at según el backoff',
+        () async {
+      final now = DateTime.utc(2026, 12, 17, 10);
+      await dao.enqueue(operation(key: 'key-retry'));
+      api.failures.add(const NetworkException());
+
+      final clocked = SyncService(
+        pendingOperations: dao,
+        connectivity: connectivity,
+        handlers: [CreateOrderHandler(api)],
+        clock: () => now,
+        // La conexión cae durante la espera: la operación queda programada.
+        delay: (duration) async {
+          waits.add(duration);
+          connectivity.emit(ConnectionStatus.offlineDevice);
+        },
+      );
+      addTearDown(clocked.dispose);
+
+      await clocked.syncNow();
+
+      final stored = (await dao.listPending()).single;
+      expect(stored.status, PendingOperationStatus.pending);
+      expect(stored.attempts, 1);
+      expect(stored.nextRetryAt, now.add(const Duration(seconds: 2)));
+    });
+
+    test('al reiniciar espera el next_retry_at pendiente antes de reenviar',
+        () async {
+      final now = DateTime.utc(2026, 12, 17, 10);
+      final id = await dao.enqueue(operation(key: 'key-scheduled'));
+      await dao.markRetry(
+        id,
+        error: 'sin red',
+        nextRetryAt: now.add(const Duration(seconds: 8)),
+      );
+
+      final clocked = SyncService(
+        pendingOperations: dao,
+        connectivity: connectivity,
+        handlers: [CreateOrderHandler(api)],
+        clock: () => now,
+        delay: (duration) async => waits.add(duration),
+      );
+      addTearDown(clocked.dispose);
+
+      await clocked.syncNow(retryFailed: false);
+
+      expect(waits, [const Duration(seconds: 8)]);
+      expect(api.calls, 1);
+      expect(await dao.count(), 0);
+    });
+
+    test('el backoff sigue los intentos acumulados de la operación', () async {
+      final id = await dao.enqueue(operation(key: 'key-history'));
+      // Dos fallos en una ejecución anterior de la app.
+      for (var i = 0; i < 2; i++) {
+        await dao.markRetry(
+          id,
+          error: 'sin red',
+          nextRetryAt: DateTime.utc(2000),
+        );
+      }
+      api.failures.add(const NetworkException());
+
+      await service.syncNow();
+
+      // Tercer intento acumulado → 8 s, no 2 s.
+      expect(waits, [const Duration(seconds: 8)]);
+      expect(await dao.count(), 0);
+    });
+
+    test('un tipo sin manejador registrado se rechaza sin llamar a la API',
+        () async {
+      final bare = SyncService(
+        pendingOperations: dao,
+        connectivity: connectivity,
+        handlers: const [],
+        delay: (duration) async => waits.add(duration),
+      );
+      addTearDown(bare.dispose);
+      await dao.enqueue(operation(key: 'key-orphan'));
+
+      await bare.syncNow();
+
+      expect(api.calls, 0);
+      final stored = (await dao.listPending()).single;
+      expect(stored.isFailed, isTrue);
+      expect(stored.lastError, contains(PendingOperationType.createOrder));
+    });
   });
 
   test(

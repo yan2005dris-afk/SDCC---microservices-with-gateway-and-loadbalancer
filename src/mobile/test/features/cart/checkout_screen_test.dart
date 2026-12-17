@@ -59,7 +59,7 @@ void main() {
   });
 
   testWidgets(
-    'pendiente: nunca afirma que el pedido exista y conserva el carrito',
+    'pendiente: registra el pedido sin afirmar que exista y vacía el carrito',
     (tester) async {
       final repository = FakeOrderRepository(
         onCreate: (_, __) => OrderPending(
@@ -77,7 +77,14 @@ void main() {
       await tapConfirm(tester);
 
       expect(find.byKey(const Key('checkout_result_pending')), findsOneWidget);
-      expect(find.text('Pendiente de sincronizar'), findsOneWidget);
+      expect(
+        find.text('Pedido registrado · pendiente de sincronizar'),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const Key('checkout_pending_view_orders')),
+        findsOneWidget,
+      );
       expect(
         find.textContaining('El servidor no está disponible.'),
         findsOneWidget,
@@ -85,7 +92,10 @@ void main() {
       // La palabra «creado» no puede aparecer en un resultado pendiente.
       expect(find.textContaining('creado'), findsNothing);
       expect(find.byKey(const Key('checkout_result_confirmed')), findsNothing);
-      expect(storage.cart.isEmpty, isFalse);
+      // La línea ya está en la cola durable: conservarla permitiría duplicar.
+      expect(storage.cart.isEmpty, isTrue);
+      // El diario de recuperación se cierra al terminar el checkout.
+      expect(storage.checkoutInProgress, isNull);
     },
   );
 
@@ -199,7 +209,7 @@ void main() {
     expect(storage.cart.isEmpty, isTrue);
   });
 
-  testWidgets('varias líneas: una pendiente no vacía el carrito', (
+  testWidgets('varias líneas: confirmada + pendiente vacían el carrito', (
     tester,
   ) async {
     var calls = 0;
@@ -219,7 +229,7 @@ void main() {
     await tapConfirm(tester);
 
     expect(find.byKey(const Key('checkout_result_pending')), findsOneWidget);
-    expect(storage.cart.isEmpty, isFalse);
+    expect(storage.cart.isEmpty, isTrue);
   });
 
   testWidgets('carrito vacío: no ofrece confirmar', (tester) async {

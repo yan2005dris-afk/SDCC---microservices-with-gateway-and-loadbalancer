@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:sdcc_mobile/app/providers.dart';
 import 'package:sdcc_mobile/core/connectivity/connection_status.dart';
-import 'package:sdcc_mobile/core/connectivity/connectivity_service.dart';
 import 'package:sdcc_mobile/data/local/product_dao.dart';
 import 'package:sdcc_mobile/data/local/sync_metadata_dao.dart';
 import 'package:sdcc_mobile/data/models/product.dart';
@@ -55,11 +54,9 @@ final productsStateProvider = StreamProvider<ProductsState>((ref) {
 });
 
 /// Estado de red del dispositivo y del backend.
-final catalogConnectivityServiceProvider = Provider<ConnectivityService>((ref) {
-  final service = DefaultConnectivityService();
-  ref.onDispose(() => unawaited(service.dispose()));
-  return service;
-});
+final catalogConnectivityServiceProvider = Provider<ConnectivityService>(
+  (ref) => ref.watch(connectivityProvider),
+);
 
 /// Stream del estado de conectividad empezando por el último conocido.
 final catalogConnectionStatusProvider = StreamProvider<ConnectionStatus>((ref) {

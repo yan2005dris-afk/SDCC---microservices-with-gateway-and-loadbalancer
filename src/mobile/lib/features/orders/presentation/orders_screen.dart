@@ -1,11 +1,15 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:sdcc_mobile/core/connectivity/connection_status.dart';
 import 'package:sdcc_mobile/data/models/order.dart';
+import 'package:sdcc_mobile/data/models/pending_operation.dart';
 
 import '../application/orders_dependencies.dart';
 import '../application/orders_providers.dart';
+import '../application/pending_order_actions.dart';
 import 'order_error_message.dart';
 import 'order_formats.dart';
 import 'widgets/message_state.dart';
@@ -28,7 +32,15 @@ class OrdersScreen extends ConsumerWidget {
     final connection =
         ref.watch(connectionStatusProvider).value ?? ConnectionStatus.online;
     final orders = ref.watch(ordersHistoryProvider);
+    final pending = ref.watch(pendingOrdersProvider).value ?? const [];
     final lastUpdated = ref.watch(ordersLastUpdatedProvider).value;
+    // Si la cola se reduce, la sincronización envió pedidos: se refresca el
+    // historial para que aparezcan ya confirmados por el servidor.
+    ref.listen(pendingOrdersProvider, (previous, next) {
+      final before = previous?.value?.length ?? 0;
+      final after = next.value?.length ?? 0;
+      if (after < before) unawaited(_refreshQuietly(ref));
+    });
     final theme = Theme.of(context);
 
     return Column(
@@ -83,7 +95,7 @@ class OrdersScreen extends ConsumerWidget {
                   ),
                 ],
               ),
-              data: (items) => items.isEmpty
+              data: (items) => items.isEmpty && pending.isEmpty
                   ? ListView(
                       children: const [
                         MessageState(
@@ -96,20 +108,28 @@ class OrdersScreen extends ConsumerWidget {
                         ),
                       ],
                     )
-                  : ListView.separated(
+                  : ListView(
                       padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
-                      itemCount: items.length,
-                      separatorBuilder: (_, _) => const SizedBox(height: 8),
-                      itemBuilder: (context, index) {
-                        final order = items[index];
-                        final orderNumber = order.orderNumber;
-                        return _OrderTile(
-                          order: order,
-                          onTap: orderNumber == null
-                              ? null
-                              : () => _openOrder(context, order),
-                        );
-                      },
+                      children: [
+                        for (final operation in pending) ...[
+                          _PendingOrderTile(
+                            operation: operation,
+                            onRestore: () =>
+                                _restoreToCart(context, ref, operation),
+                            onDiscard: () => _discard(context, ref, operation),
+                          ),
+                          const SizedBox(height: 8),
+                        ],
+                        for (final order in items) ...[
+                          _OrderTile(
+                            order: order,
+                            onTap: order.orderNumber == null
+                                ? null
+                                : () => _openOrder(context, order),
+                          ),
+                          const SizedBox(height: 8),
+                        ],
+                      ],
                     ),
             ),
           ),
@@ -135,6 +155,9 @@ class OrdersScreen extends ConsumerWidget {
     try {
       final dependencies = await ref.read(ordersDependenciesProvider.future);
       await dependencies.orders.refresh();
+      // El usuario pidió actualizar: también se reconfirma la conexión para
+      // que el aviso no quede desfasado respecto a los datos.
+      unawaited(dependencies.connectivity.checkNow());
     } on Exception catch (error) {
       messenger.showSnackBar(
         SnackBar(
@@ -148,6 +171,168 @@ class OrdersScreen extends ConsumerWidget {
         ),
       );
     }
+  }
+
+  Future<void> _restoreToCart(
+    BuildContext context,
+    WidgetRef ref,
+    PendingOperation operation,
+  ) => _runAction(
+    context,
+    () => ref.read(pendingOrderActionsProvider).restoreToCart(operation),
+    done: 'Producto devuelto al carrito.',
+  );
+
+  Future<void> _discard(
+    BuildContext context,
+    WidgetRef ref,
+    PendingOperation operation,
+  ) => _runAction(
+    context,
+    () => ref.read(pendingOrderActionsProvider).discard(operation),
+    done: 'Pedido rechazado descartado.',
+  );
+
+  static Future<void> _runAction(
+    BuildContext context,
+    Future<void> Function() action, {
+    required String done,
+  }) async {
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      await action();
+      messenger.showSnackBar(SnackBar(content: Text(done)));
+    } on Exception {
+      messenger.showSnackBar(
+        const SnackBar(
+          content: Text('No se pudo completar la acción. Inténtalo de nuevo.'),
+        ),
+      );
+    }
+  }
+
+  /// Refresco disparado por la sincronización: sin avisos al usuario.
+  static Future<void> _refreshQuietly(WidgetRef ref) async {
+    try {
+      final dependencies = await ref.read(ordersDependenciesProvider.future);
+      await dependencies.orders.refresh();
+    } on Exception {
+      // El historial conserva la caché; el próximo refresco lo reintentará.
+    }
+  }
+}
+
+/// Pedido hecho sin conexión que sigue en la cola local.
+///
+/// Si el servidor lo rechazó de forma definitiva se muestra en rojo con el
+/// motivo y las acciones «Restaurar al carrito» y «Descartar».
+class _PendingOrderTile extends StatelessWidget {
+  const _PendingOrderTile({
+    required this.operation,
+    required this.onRestore,
+    required this.onDiscard,
+  });
+
+  final PendingOperation operation;
+  final VoidCallback onRestore;
+  final VoidCallback onDiscard;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final rejected = operation.isFailed;
+    final background = rejected
+        ? colors.errorContainer
+        : colors.tertiaryContainer;
+    final foreground = rejected
+        ? colors.onErrorContainer
+        : colors.onTertiaryContainer;
+    final payload = operation.payloadJson;
+    final productCode = payload?['productCode'] as String? ?? '—';
+    final quantity = payload?['quantity'] as int? ?? 0;
+    final lastError = operation.lastError;
+    final nextRetryAt = operation.nextRetryAt;
+    final key = operation.idempotencyKey;
+    return Card(
+      key: Key('pending_order_$key'),
+      margin: EdgeInsets.zero,
+      color: background,
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Icon(
+                  rejected ? Icons.error_outline : Icons.schedule,
+                  size: 18,
+                  color: foreground,
+                ),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    rejected
+                        ? 'Rechazado por el servidor'
+                        : 'Pendiente de sincronizar',
+                    style: theme.textTheme.titleSmall?.copyWith(
+                      color: foreground,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 6),
+            Text('$productCode × $quantity'),
+            const SizedBox(height: 2),
+            Text(
+              rejected
+                  ? 'Registrado ${formatDateTime(operation.createdAt)} · no '
+                        'se enviará de nuevo'
+                  : 'Registrado ${formatDateTime(operation.createdAt)} · se '
+                        'enviará al volver la conexión',
+              style: theme.textTheme.bodySmall,
+            ),
+            if (lastError != null) ...[
+              const SizedBox(height: 4),
+              Text(
+                rejected ? 'Motivo: $lastError' : 'Último intento: $lastError',
+                key: Key('pending_order_error_$key'),
+                style: theme.textTheme.bodySmall,
+              ),
+            ],
+            if (!rejected && nextRetryAt != null) ...[
+              const SizedBox(height: 2),
+              Text(
+                'Próximo reintento: ${formatDateTime(nextRetryAt)}',
+                style: theme.textTheme.bodySmall,
+              ),
+            ],
+            if (rejected) ...[
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 8,
+                runSpacing: 4,
+                children: [
+                  FilledButton.tonalIcon(
+                    key: Key('pending_order_restore_$key'),
+                    onPressed: onRestore,
+                    icon: const Icon(Icons.add_shopping_cart),
+                    label: const Text('Restaurar al carrito'),
+                  ),
+                  TextButton(
+                    key: Key('pending_order_discard_$key'),
+                    onPressed: onDiscard,
+                    child: const Text('Descartar'),
+                  ),
+                ],
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
   }
 }
 

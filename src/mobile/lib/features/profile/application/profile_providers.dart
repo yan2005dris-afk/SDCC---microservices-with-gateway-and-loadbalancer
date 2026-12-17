@@ -1,22 +1,17 @@
-import 'dart:async';
-
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:sdcc_mobile/app/providers.dart';
 import 'package:sdcc_mobile/core/connectivity/connection_status.dart';
-import 'package:sdcc_mobile/core/connectivity/connectivity_service.dart';
 import 'package:sdcc_mobile/data/local/pending_operation_dao.dart';
 import 'package:sdcc_mobile/data/local/sync_metadata_dao.dart';
 
 /// Servicio de conectividad que consume el perfil.
 ///
-/// Mientras no exista un proveedor global en `app/providers.dart`, la feature
-/// crea su propia instancia (una suscripción a la red del dispositivo) y la
-/// libera al cerrarse el contenedor. Los tests lo sustituyen por un doble.
-final connectivityServiceProvider = Provider<ConnectivityService>((ref) {
-  final service = DefaultConnectivityService();
-  ref.onDispose(() => unawaited(service.dispose()));
-  return service;
-});
+/// Delegado en la conectividad única de la app (`app/providers.dart`), para
+/// que el perfil nunca contradiga a otras pantallas. Los tests lo sustituyen
+/// por un doble.
+final connectivityServiceProvider = Provider<ConnectivityService>(
+  (ref) => ref.watch(connectivityProvider),
+);
 
 /// Estado de conexión: el actual y cada cambio publicado por el servicio.
 final connectionStatusProvider = StreamProvider<ConnectionStatus>((ref) async* {

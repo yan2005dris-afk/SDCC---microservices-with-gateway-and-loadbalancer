@@ -51,9 +51,13 @@ abstract class OrderRepository {
   Stream<List<Order>> watchOrders();
 
   /// Crea un pedido o lo deja pendiente de sincronizar.
+  ///
+  /// [checkoutId] agrupa las operaciones de un mismo checkout en la cola
+  /// local (solo se guarda en el teléfono; nunca se envía al backend).
   Future<CreateOrderResult> createOrder({
     required String productCode,
     required int quantity,
+    String? checkoutId,
   });
 
   /// Fuerza un intento de refresco remoto.

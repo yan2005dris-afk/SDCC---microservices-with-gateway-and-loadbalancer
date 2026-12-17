@@ -72,6 +72,43 @@ void main() {
     expect(stored?.lastError, 'sin red');
   });
 
+  test('markRetry programa el reintento y sigue pendiente', () async {
+    final id = await dao.enqueue(operation());
+    final retryAt = DateTime.utc(2026, 12, 17, 10, 0, 4);
+
+    await dao.markRetry(id, error: 'sin red', nextRetryAt: retryAt);
+
+    final stored = await dao.findById(id);
+    expect(stored?.attempts, 1);
+    expect(stored?.lastError, 'sin red');
+    expect(stored?.status, PendingOperationStatus.pending);
+    expect(stored?.nextRetryAt, retryAt);
+    expect(stored?.isDueAt(DateTime.utc(2026, 12, 17, 10)), isFalse);
+    expect(stored?.isDueAt(retryAt), isTrue);
+  });
+
+  test('markFailed la marca rechazada y resetForManualRetry la devuelve',
+      () async {
+    final id = await dao.enqueue(operation());
+    await dao.markRetry(
+      id,
+      error: 'sin red',
+      nextRetryAt: DateTime.utc(2026, 12, 17),
+    );
+
+    await dao.markFailed(id, error: 'Sin stock');
+    var stored = await dao.findById(id);
+    expect(stored?.status, PendingOperationStatus.failed);
+    expect(stored?.nextRetryAt, isNull);
+    expect(stored?.attempts, 2);
+    expect(stored?.isDueAt(DateTime.utc(2030)), isFalse);
+
+    await dao.resetForManualRetry();
+    stored = await dao.findById(id);
+    expect(stored?.status, PendingOperationStatus.pending);
+    expect(stored?.lastError, 'Sin stock');
+  });
+
   test('delete y clear vacían la cola', () async {
     final first = await dao.enqueue(operation(key: 'key-1'));
     await dao.enqueue(operation(key: 'key-2'));

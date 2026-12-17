@@ -2,11 +2,11 @@ import 'dart:async';
 
 import 'package:sdcc_mobile/core/connectivity/connection_status.dart';
 import 'package:sdcc_mobile/core/error/app_exception.dart';
+import 'package:sdcc_mobile/core/logging/app_logger.dart';
 import 'package:sdcc_mobile/data/local/pending_operation_dao.dart';
 import 'package:sdcc_mobile/data/models/pending_operation.dart';
-import 'package:sdcc_mobile/data/remote/order_api.dart';
-import 'package:sdcc_mobile/data/repositories/pending_operation_types.dart';
 
+import 'pending_operation_handler.dart';
 import 'sync_status.dart';
 
 /// Espera antes del reintento [attempt] (1 → 2 s, 2 → 4 s… tope 30 s).
@@ -39,43 +39,51 @@ abstract class PendingSync {
   Future<void> syncNow({bool retryFailed = true});
 }
 
+/// Reloj inyectable: los tests fijan la hora para probar `next_retry_at`.
+typedef SyncClock = DateTime Function();
+
 /// Vacía `pending_operations` cuando hay conexión, con reintentos idempotentes.
 ///
 /// - Escucha [ConnectivityService.changes] y al pasar a `online` sincroniza.
+/// - Es genérico: el envío de cada tipo lo hace su [PendingOperationHandler]
+///   (registro por `type`); el motor solo decide orden, reintento y espera.
 /// - Cada operación se reenvía con su misma `Idempotency-Key`: si el primer
 ///   envío sí llegó, el backend responde `200` con el pedido ya creado y la
 ///   pendiente se elimina sin duplicar nada.
-/// - Error de red, timeout o 5xx: la operación se conserva y se reintenta con
-///   backoff exponencial (2, 4, 8… 30 s).
-/// - 4xx definitivo (salvo 408/429): se guarda el mensaje del servidor en
-///   `last_error` y no se reintenta automáticamente.
+/// - Error de red, timeout o 5xx: la operación se conserva, se guarda
+///   `next_retry_at` y se reintenta con backoff exponencial (2, 4, 8… 30 s)
+///   según sus intentos acumulados, también tras reiniciar la app.
+/// - 4xx definitivo (salvo 408/429): pasa a `status = failed` con el mensaje
+///   del servidor y no se reintenta sola; el usuario la restaura o la
+///   descarta, o fuerza el reintento con «Sincronizar ahora».
 /// - Un único flush a la vez.
 class SyncService implements PendingSync {
   SyncService({
     required this._pendingOperations,
     required this._connectivity,
-    required this._orderApi,
+    required Iterable<PendingOperationHandler> handlers,
     SyncBackoff? backoff,
     SyncDelay? delay,
+    SyncClock? clock,
+    this._logger = const SilentLogger(),
     this.sendTimeout = const Duration(seconds: 30),
-  }) : _backoff = backoff ?? defaultSyncBackoff,
-       _delay = delay ?? Future<void>.delayed;
+  }) : _handlers = {for (final handler in handlers) handler.type: handler},
+       _backoff = backoff ?? defaultSyncBackoff,
+       _delay = delay ?? Future<void>.delayed,
+       _clock = clock ?? DateTime.now;
 
   final PendingOperationDao _pendingOperations;
   final ConnectivityService _connectivity;
-  final OrderApi _orderApi;
+  final Map<String, PendingOperationHandler> _handlers;
   final SyncBackoff _backoff;
   final SyncDelay _delay;
+  final SyncClock _clock;
+  final AppLogger _logger;
 
   /// Tiempo máximo que se espera al Gateway por cada operación.
   final Duration sendTimeout;
 
   final _statusController = StreamController<SyncStatus>.broadcast();
-
-  /// Operaciones rechazadas definitivamente en esta ejecución. No hay columna
-  /// de estado en `pending_operations`, así que el marcador vive en memoria:
-  /// tras reiniciar la app se vuelven a intentar una vez.
-  final Set<int> _failedIds = {};
 
   StreamSubscription<ConnectionStatus>? _connectivitySubscription;
   StreamSubscription<List<PendingOperation>>? _pendingSubscription;
@@ -83,6 +91,7 @@ class SyncService implements PendingSync {
 
   bool _started = false;
   int _pending = 0;
+  int _failed = 0;
   bool _syncing = false;
   Duration? _retryIn;
   String? _lastError;
@@ -90,7 +99,7 @@ class SyncService implements PendingSync {
   @override
   SyncStatus get currentStatus => SyncStatus(
     pending: _pending,
-    failed: _failedIds.length,
+    failed: _failed,
     syncing: _syncing,
     retryIn: _retryIn,
     lastError: _lastError,
@@ -113,12 +122,9 @@ class SyncService implements PendingSync {
     _connectivitySubscription = _connectivity.changes.listen(
       _onConnectivityChanged,
     );
-    _pendingSubscription = _pendingOperations.watchPending().listen((
-      operations,
-    ) {
-      _pending = operations.length;
-      _publish();
-    });
+    _pendingSubscription = _pendingOperations.watchPending().listen(
+      _updateCounts,
+    );
     if (_connectivity.current == ConnectionStatus.online) {
       _startAutomaticFlush();
     } else {
@@ -149,7 +155,8 @@ class SyncService implements PendingSync {
     }
   }
 
-  /// Flush disparado por la reconexión: no reintenta rechazos definitivos.
+  /// Flush disparado por la reconexión: no reintenta rechazos definitivos y
+  /// respeta `next_retry_at`.
   void _startAutomaticFlush() {
     unawaited(
       _flushQueue(retryFailed: false).catchError((Object error) {
@@ -172,90 +179,140 @@ class SyncService implements PendingSync {
   }
 
   Future<void> _drain({required bool retryFailed}) async {
-    if (retryFailed) _failedIds.clear();
+    // El flush manual devuelve las rechazadas a la cola y salta las esperas.
+    if (retryFailed) await _pendingOperations.resetForManualRetry();
     _syncing = true;
     _retryIn = null;
     _publish();
-    var retryRound = 0;
+    // Operación que toca reenviar ya, sin mirar su `next_retry_at`: la que
+    // acaba de cumplir su espera dentro de este mismo flush.
+    PendingOperation? retryNow;
+    var sent = 0;
+    var rejected = 0;
     try {
+      // Contadores al día desde la base aunque no se envíe nada (p. ej. si la
+      // cola solo tiene rechazadas tras reiniciar la app). Dentro del `try`:
+      // si la lectura falla, el `finally` igual cierra el estado `syncing`.
+      await _refreshCounts();
       while (_connectivity.current == ConnectionStatus.online) {
-        final operation = await _nextOperation();
+        final operation = retryNow ?? await _nextOperation();
+        retryNow = null;
         if (operation == null) break;
         final outcome = await _send(operation);
         switch (outcome) {
           case _Sent():
-            retryRound = 0;
             _retryIn = null;
             // El backend confirmó (201 o 200 de replay): la pendiente sobra.
             await _pendingOperations.delete(operation.id!);
+            sent++;
+            _logger.log(
+              'sync.sent',
+              fields: {
+                'type': operation.type,
+                'attempt': operation.attempts + 1,
+              },
+            );
           case _Rejected(:final message):
-            retryRound = 0;
-            // Rechazo definitivo: se conserva con el mensaje del servidor y
-            // deja de reintentarse automáticamente.
-            await _pendingOperations.markAttempt(operation.id!, error: message);
-            _failedIds.add(operation.id!);
+            // Rechazo definitivo: se conserva como `failed` con el mensaje
+            // del servidor y deja de reintentarse automáticamente.
+            await _pendingOperations.markFailed(operation.id!, error: message);
             _lastError = message;
-            _publish();
+            rejected++;
+            // Sin el mensaje: puede citar datos del pedido.
+            _logger.log(
+              'sync.rejected',
+              level: LogLevel.error,
+              fields: {
+                'type': operation.type,
+                'attempt': operation.attempts + 1,
+              },
+            );
           case _Retryable(:final message):
-            retryRound++;
-            await _pendingOperations.markAttempt(operation.id!, error: message);
+            final wait = _backoff(operation.attempts + 1);
+            await _pendingOperations.markRetry(
+              operation.id!,
+              error: message,
+              nextRetryAt: _clock().add(wait),
+            );
             _lastError = message;
-            _retryIn = _backoff(retryRound);
-            _publish();
-            await _delay(_retryIn!);
+            _retryIn = wait;
+            _logger.log(
+              'sync.retry',
+              level: LogLevel.warning,
+              fields: {
+                'type': operation.type,
+                'attempt': operation.attempts + 1,
+                'waitMs': wait,
+              },
+            );
+            await _refreshCounts();
+            await _delay(wait);
+            _retryIn = null;
             if (_connectivity.current != ConnectionStatus.online) {
               // Se perdió la conexión durante la espera: la operación queda
-              // en cola para la próxima reconexión.
-              _retryIn = null;
+              // en cola (con su `next_retry_at`) para la próxima reconexión.
               break;
             }
+            // Se reintenta la misma en FIFO estricto, con sus intentos al día.
+            retryNow = await _pendingOperations.findById(operation.id!);
         }
+        await _refreshCounts();
       }
     } finally {
       _syncing = false;
       _retryIn = null;
       _publish();
+      if (sent > 0 || rejected > 0) {
+        _logger.log(
+          'sync.flush',
+          fields: {
+            'trigger': retryFailed ? 'manual' : 'auto',
+            'sent': sent,
+            'rejected': rejected,
+            'pending': _pending,
+          },
+        );
+      }
     }
   }
 
-  /// Primera operación FIFO que no esté marcada como fallida definitiva.
+  /// Primera operación FIFO lista para enviar.
+  ///
+  /// Si todas las pendientes tienen un reintento programado en el futuro (por
+  /// ejemplo, tras reiniciar la app), espera a la más próxima.
   Future<PendingOperation?> _nextOperation() async {
-    for (final operation in await _pendingOperations.listPending()) {
-      if (!_failedIds.contains(operation.id)) return operation;
+    final queue = [
+      for (final operation in await _pendingOperations.listPending())
+        if (!operation.isFailed) operation,
+    ];
+    if (queue.isEmpty) return null;
+    final now = _clock();
+    for (final operation in queue) {
+      if (operation.isDueAt(now)) return operation;
     }
-    return null;
+    final earliest = queue.reduce(
+      (a, b) => a.nextRetryAt!.isBefore(b.nextRetryAt!) ? a : b,
+    );
+    _retryIn = earliest.nextRetryAt!.difference(now);
+    _publish();
+    await _delay(_retryIn!);
+    _retryIn = null;
+    if (_connectivity.current != ConnectionStatus.online) return null;
+    return _pendingOperations.findById(earliest.id!);
   }
 
-  /// Reenvía [operation] con su misma clave de idempotencia y clasifica el
+  /// Reenvía [operation] con el manejador de su tipo y clasifica el
   /// resultado: enviada, reintentable o rechazada definitivamente.
   Future<_SendOutcome> _send(PendingOperation operation) async {
-    if (operation.type != PendingOperationType.createOrder) {
+    final handler = _handlers[operation.type];
+    if (handler == null) {
       return _Rejected('Tipo de operación desconocido: ${operation.type}.');
     }
-    final payload = operation.payloadJson;
-    final productCode = payload?['productCode'];
-    final quantity = payload?['quantity'];
-    if (payload == null ||
-        productCode is! String ||
-        productCode.isEmpty ||
-        quantity is! int ||
-        quantity <= 0) {
-      return const _Rejected(
-        'La operación pendiente no tiene un pedido válido.',
-      );
-    }
-
-    final command = CreateOrderCommand(
-      productCode: productCode,
-      quantity: quantity,
-      customerName: payload['customerName'] as String?,
-      customerEmail: payload['customerEmail'] as String?,
-    );
     try {
-      await _orderApi
-          .createOrder(command, idempotencyKey: operation.idempotencyKey)
-          .timeout(sendTimeout);
+      await handler.send(operation).timeout(sendTimeout);
       return const _Sent();
+    } on InvalidPendingOperation catch (error) {
+      return _Rejected(error.message);
     } on RejectedException catch (error) {
       // 408/429 son reintentables; el resto de 4xx es un rechazo definitivo.
       if (error.statusCode == 408 || error.statusCode == 429) {
@@ -272,6 +329,16 @@ class SyncService implements PendingSync {
     } on TimeoutException {
       return const _Retryable('La conexión tardó demasiado. Se reintentará.');
     }
+  }
+
+  /// Relee la cola para que el estado publicado no espere al stream.
+  Future<void> _refreshCounts() async =>
+      _updateCounts(await _pendingOperations.listPending());
+
+  void _updateCounts(List<PendingOperation> operations) {
+    _pending = operations.length;
+    _failed = operations.where((operation) => operation.isFailed).length;
+    _publish();
   }
 
   void _publish() {

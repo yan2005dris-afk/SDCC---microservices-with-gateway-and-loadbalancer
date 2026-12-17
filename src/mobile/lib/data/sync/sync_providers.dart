@@ -3,23 +3,30 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:sdcc_mobile/app/providers.dart';
 import 'package:sdcc_mobile/core/connectivity/connection_status.dart';
-import 'package:sdcc_mobile/core/connectivity/connectivity_service.dart';
 import 'package:sdcc_mobile/data/local/pending_operation_dao.dart';
 import 'package:sdcc_mobile/data/remote/order_api.dart';
+import 'package:sdcc_mobile/data/repositories/create_order_handler.dart';
 
+import 'pending_operation_handler.dart';
 import 'sync_service.dart';
 import 'sync_status.dart';
 
 /// Conectividad que usa el sincronizador.
 ///
-/// La app todavía no expone un proveedor global de conectividad: cada feature
-/// crea el suyo (catálogo, pedidos, perfil). Aquí se repite el patrón para que
-/// la sincronización no dependa de una feature concreta.
-final syncConnectivityServiceProvider = Provider<ConnectivityService>((ref) {
-  final service = DefaultConnectivityService();
-  ref.onDispose(() => unawaited(service.dispose()));
-  return service;
-});
+/// Es la conectividad única de la app: la sincronización ve exactamente el
+/// mismo estado que las pantallas.
+final syncConnectivityServiceProvider = Provider<ConnectivityService>(
+  (ref) => ref.watch(connectivityProvider),
+);
+
+/// Manejadores registrados por tipo de operación de la cola.
+///
+/// Para diferir un tipo nuevo de escritura basta con añadir aquí su manejador:
+/// el motor de sincronización no cambia.
+final pendingOperationHandlersProvider =
+    Provider<List<PendingOperationHandler>>(
+      (ref) => [CreateOrderHandler(DioOrderApi(ref.watch(dioProvider)))],
+    );
 
 /// Servicio de sincronización de la cola, vivo mientras alguien lo observe.
 ///
@@ -30,7 +37,8 @@ final syncServiceProvider = FutureProvider<PendingSync>((ref) async {
   final service = SyncService(
     pendingOperations: PendingOperationDao(database),
     connectivity: ref.watch(syncConnectivityServiceProvider),
-    orderApi: DioOrderApi(ref.watch(dioProvider)),
+    handlers: ref.watch(pendingOperationHandlersProvider),
+    logger: ref.watch(appLoggerProvider),
   );
   ref.onDispose(() => unawaited(service.dispose()));
   service.start();

@@ -1,4 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:sdcc_mobile/app/providers.dart';
+import 'package:sdcc_mobile/data/local/pending_operation_dao.dart';
+import 'package:sdcc_mobile/data/local/product_dao.dart';
 import 'package:sdcc_mobile/data/models/product.dart';
 
 import '../data/cart_storage.dart';
@@ -8,6 +11,32 @@ import '../domain/cart.dart';
 final cartStorageProvider = Provider<CartStorage>(
   (ref) => SharedPreferencesCartStorage(),
 );
+
+/// ¿Quedó en la cola local alguna operación del checkout indicado?
+///
+/// Abstracción para reconciliar el carrito al arrancar sin acoplar el carrito
+/// a SQLite; los tests la sustituyen.
+typedef PendingCheckoutLookup = Future<bool> Function(String checkoutId);
+
+final pendingCheckoutLookupProvider = Provider<PendingCheckoutLookup>((ref) {
+  return (checkoutId) async {
+    final database = await ref.read(appDatabaseProvider).database;
+    return PendingOperationDao(database).hasCheckout(checkoutId);
+  };
+});
+
+/// Producto del catálogo local por código, o `null` si no está en caché.
+///
+/// Lo usa [CartController.restoreLine] para recuperar nombre y precio de una
+/// línea que vuelve de la cola; los tests la sustituyen.
+typedef CartProductLookup = Future<Product?> Function(String productCode);
+
+final cartProductLookupProvider = Provider<CartProductLookup>((ref) {
+  return (productCode) async {
+    final database = await ref.read(appDatabaseProvider).database;
+    return ProductDao(database).findByCode(productCode);
+  };
+});
 
 /// Carrito de la app, cargado desde el almacén local y persistido al cambiar.
 final cartControllerProvider = AsyncNotifierProvider<CartController, Cart>(
@@ -29,12 +58,31 @@ class CartController extends AsyncNotifier<Cart> {
 
   @override
   Future<Cart> build() async {
-    final load = _loadFuture = ref.read(cartStorageProvider).load();
+    final load = _loadFuture = _loadReconciled();
     try {
       return await load;
     } catch (_) {
       // Sin almacén disponible: carrito vacío en memoria.
       return const Cart();
+    }
+  }
+
+  /// Carga el carrito y, si la app se cerró a mitad de un checkout cuyas
+  /// líneas ya están en la cola local, lo vacía para no duplicar el pedido.
+  Future<Cart> _loadReconciled() async {
+    final storage = ref.read(cartStorageProvider);
+    final cart = await storage.load();
+    final checkoutId = await storage.loadCheckoutInProgress();
+    if (checkoutId == null) return cart;
+    try {
+      final queued = await ref.read(pendingCheckoutLookupProvider)(checkoutId);
+      if (queued) {
+        await storage.save(const Cart());
+        return const Cart();
+      }
+      return cart;
+    } finally {
+      await storage.saveCheckoutInProgress(null);
     }
   }
 
@@ -58,8 +106,30 @@ class CartController extends AsyncNotifier<Cart> {
   Future<void> remove(String productCode) =>
       _update((cart) => cart.remove(productCode));
 
-  /// Vacía el carrito (solo tras un pedido confirmado).
+  /// Vacía el carrito (pedido confirmado o ya registrado en la cola local).
   Future<void> clear() => _update((cart) => cart.clear());
+
+  /// Devuelve al carrito [quantity] unidades de [productCode] (por ejemplo,
+  /// de un pedido que el servidor rechazó).
+  ///
+  /// Nombre y precio salen del catálogo local; si el producto ya no está en
+  /// caché, la línea se muestra con su código y el precio se actualizará al
+  /// volver a añadirlo desde el catálogo. El servidor calcula el importe real.
+  Future<void> restoreLine({
+    required String productCode,
+    required int quantity,
+  }) async {
+    if (quantity <= 0) return;
+    final product =
+        await ref.read(cartProductLookupProvider)(productCode) ??
+        Product(
+          productCode: productCode,
+          name: productCode,
+          stock: quantity,
+          unitPrice: 0,
+        );
+    await _update((cart) => cart.addItem(product, quantity: quantity));
+  }
 
   static Cart _changeQuantity(Cart cart, String productCode, int delta) {
     final item = cart.itemByCode(productCode);

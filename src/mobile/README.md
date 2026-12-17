@@ -133,7 +133,8 @@ de `src/mobile/**` (o PR), sube el artefacto `sdcc-mobile-apk` y publica un
 Release cuando se crea un tag `mobile-v*`.
 
 - **APK publicada (GitHub Releases):** [descarga directa](https://github.com/yan2005dris-afk/SDCC---microservices-with-gateway-and-loadbalancer/releases/latest/download/sdcc-ecommerce.apk)
-  · [página del release `mobile-v1.0.0`](https://github.com/yan2005dris-afk/SDCC---microservices-with-gateway-and-loadbalancer/releases/tag/mobile-v1.0.0).
+  · [página del release `mobile-v1.1.0`](https://github.com/yan2005dris-afk/SDCC---microservices-with-gateway-and-loadbalancer/releases/tag/mobile-v1.1.0)
+  (versión 1.1.0+2; la anterior sigue en [`mobile-v1.0.0`](https://github.com/yan2005dris-afk/SDCC---microservices-with-gateway-and-loadbalancer/releases/tag/mobile-v1.0.0)).
   Apunta al backend público `https://ecommerce-api.alissonreyes.me`; se compiló con
   `flutter build apk --debug --dart-define=API_BASE_URL=https://ecommerce-api.alissonreyes.me`.
 - La APK de entrega es **debug**, firmada con la clave de debug. Una release
@@ -220,7 +221,7 @@ src/mobile/
 │   ├── core/
 │   │   ├── config/              # AppConfig (API_BASE_URL)
 │   │   ├── connectivity/        # ConnectionStatus + probe red/backend
-│   │   ├── db/                  # AppDatabase (SQLite v1 y migraciones)
+│   │   ├── db/                  # AppDatabase (SQLite v2 y migraciones)
 │   │   ├── error/               # AppException y mapeo HTTP
 │   │   ├── network/             # dio, interceptores token/401/log, error_mapper
 │   │   └── storage/             # TokenStore sobre flutter_secure_storage
@@ -263,7 +264,7 @@ Cada dato se guarda según su sensibilidad y su forma:
 | **flutter_secure_storage** | Token JWT | Dato sensible: cifrado con Keystore / EncryptedSharedPreferences. Nunca en SQLite ni en logs. |
 | **shared_preferences** | Usuario cacheado (nombre y correo) y carrito | Datos pequeños, no sensibles, de tipo clave-valor. |
 
-Tablas de SQLite (esquema v1):
+Tablas de SQLite (esquema v2):
 
 | Tabla | Contenido |
 |---|---|
@@ -271,7 +272,7 @@ Tablas de SQLite (esquema v1):
 | `orders` | Historial de pedidos: `order_number` único, estado, total y fecha. |
 | `order_items` | Líneas de cada pedido. |
 | `sagas` | Estado de la Saga por pedido: `status`, `current_step`, `correlation_id`, `failure_reason`, `terminal`. |
-| `pending_operations` | Cola de escrituras: `type`, `payload`, `idempotency_key` único, `created_at`, `attempts`, `last_error`. |
+| `pending_operations` | Cola de escrituras: `type`, `payload`, `idempotency_key` único, `created_at`, `attempts`, `last_error`, `status` (`pending`/`failed`) y `next_retry_at` (v2). |
 | `sync_metadata` | Fecha de la última sincronización por recurso (`products`, `orders`, `sagas`). |
 
 Hay índices por `orders.created_at`, `pending_operations.created_at` y
@@ -383,11 +384,11 @@ Incidencias reales observadas durante la sesión:
 |---|---|---|---|
 | 1 | Saga compensada (`ORD-83B11EFE038DEB13F10CBD1C` → Cancelado) | `order-service` → `inventory-service /reserve` con *Read timed out* (máquina cargada). | La Saga compensó con `RELEASE_INVENTORY` y la app lo mostró como rechazo: comportamiento correcto. |
 | 2 | `DEADLINE_EXCEEDED` hacia fulfillment (gRPC, 1500 ms) | `order-service` mantenía un canal gRPC obsoleto tras recrear `fulfillment-service`. | Reinicio de `order-service-1/2`; `ORD-6C1E94D87194EC15332616FC` confirmado con Saga Completada. |
-| 3 | Perfil muestra «1 operación pendiente» persistente | Marcador de rechazo en memoria (ver limitaciones). | Se reintenta una vez al reiniciar la app. |
+| 3 | Perfil muestra «1 operación pendiente» persistente | Marcador de rechazo en memoria. | Resuelto (D12): el rechazo se guarda en SQLite y el pedido aparece en Pedidos con «Restaurar al carrito» o «Descartar». |
 
 ## Limitaciones y trabajo pendiente
 
-- **APK:** publicada en GitHub Releases (`mobile-v1.0.0`). Es debug (unos
+- **APK:** publicada en GitHub Releases (`mobile-v1.1.0`). Es debug (unos
   200 MB) y el permiso `INTERNET` solo está en el manifiesto de debug.
 - **HTTP en claro:** el APK de pruebas (debug) permite tráfico en claro con
   `network_security_config` para hablar con el Gateway local; un build de
@@ -397,8 +398,6 @@ Incidencias reales observadas durante la sesión:
 - **PDF de entrega:** `PENDIENTE`.
 - **Alcance offline:** la cola idempotente cubre la creación de pedidos; no hay
   resolución de conflictos más allá de la idempotencia del backend.
-- El marcador de operaciones rechazadas vive en memoria: tras reiniciar la app
-  se reintentan una vez.
 - No hay notificaciones push ni SSE en la app (SSE es opcional en el plan).
 - Solo Android: no se entregan versiones iOS ni de escritorio.
 - `auth-service` crea un usuario demo; no hay registro de usuarios nuevos.
@@ -420,7 +419,13 @@ Más allá del mínimo del reto:
   HTTP, con mensajes y acciones distintos en la UI.
 - **Idempotencia extremo a extremo** con `Idempotency-Key`: los reintentos nunca
   duplican pedidos.
-- **CI completa**: `analyze`, 288 pruebas, umbral de cobertura ≥ 80 % y
+- **Sincronización con la app cerrada** mediante WorkManager (con red como
+  condición) y reprogramación de reintentos persistida en SQLite.
+- **Pedidos rechazados recuperables:** «Restaurar al carrito» o «Descartar»
+  desde Mis pedidos.
+- **Logs estructurados** (una línea JSON por evento en logcat) de conectividad
+  y sincronización, sin tokens ni datos personales.
+- **CI completa**: `analyze`, más de 300 pruebas (incluido el recorrido offline completo), umbral de cobertura ≥ 80 % y
   publicación automática de la APK en GitHub Releases con tags `mobile-v*`.
 - **Limpieza total de datos locales** al cerrar sesión o ante un `401`.
 - **Backend público** (`https://ecommerce-api.alissonreyes.me`) para usar la APK

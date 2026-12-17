@@ -3,11 +3,11 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:sdcc_mobile/app/providers.dart';
 import 'package:sdcc_mobile/core/connectivity/connection_status.dart';
-import 'package:sdcc_mobile/core/connectivity/connectivity_service.dart';
 import 'package:sdcc_mobile/data/local/order_dao.dart';
 import 'package:sdcc_mobile/data/local/pending_operation_dao.dart';
 import 'package:sdcc_mobile/data/local/saga_dao.dart';
 import 'package:sdcc_mobile/data/local/sync_metadata_dao.dart';
+import 'package:sdcc_mobile/data/models/pending_operation.dart';
 import 'package:sdcc_mobile/data/remote/order_api.dart';
 import 'package:sdcc_mobile/data/remote/saga_api.dart';
 import 'package:sdcc_mobile/data/repositories/order_repository.dart';
@@ -25,6 +25,7 @@ class OrdersDependencies {
     required this.sagas,
     required this.connectivity,
     required this.ordersLastUpdated,
+    this.pendingOperations,
   });
 
   final OrderRepository orders;
@@ -33,14 +34,16 @@ class OrdersDependencies {
 
   /// Última sincronización del historial de pedidos (`sync_metadata`).
   final Stream<DateTime?> ordersLastUpdated;
+
+  /// Cola local de escrituras (`pending_operations`): pedidos hechos sin
+  /// conexión que todavía no confirmó el backend. `null` = sin cola.
+  final Stream<List<PendingOperation>>? pendingOperations;
 }
 
 /// Conectividad compartida por la feature (red del dispositivo + probe).
-final connectivityServiceProvider = Provider<ConnectivityService>((ref) {
-  final service = DefaultConnectivityService();
-  ref.onDispose(service.dispose);
-  return service;
-});
+final connectivityServiceProvider = Provider<ConnectivityService>(
+  (ref) => ref.watch(connectivityProvider),
+);
 
 /// Repositorios y servicios que consumen las pantallas de pedidos.
 ///
@@ -53,11 +56,12 @@ final ordersDependenciesProvider = FutureProvider<OrdersDependencies>((
   final dio = ref.watch(dioProvider);
   final connectivity = ref.watch(connectivityServiceProvider);
   final syncMetadata = SyncMetadataDao(database);
+  final pendingOperations = PendingOperationDao(database);
 
   final orders = OrderRepositoryImpl(
     orders: OrderDao(database),
     syncMetadata: syncMetadata,
-    pendingOperations: PendingOperationDao(database),
+    pendingOperations: pendingOperations,
     remoteApi: DioOrderApi(dio),
     connectivityService: connectivity,
   );
@@ -76,6 +80,7 @@ final ordersDependenciesProvider = FutureProvider<OrdersDependencies>((
     sagas: sagas,
     connectivity: connectivity,
     ordersLastUpdated: syncMetadata.watchLastUpdatedAt(SyncResource.orders),
+    pendingOperations: pendingOperations.watchPending(),
   );
 });
 

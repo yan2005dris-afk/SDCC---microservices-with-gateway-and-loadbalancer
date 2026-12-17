@@ -216,6 +216,9 @@ void main() {
       expect(operation.id, 3);
       expect(operation.attempts, 0);
       expect(operation.lastError, isNull);
+      // Filas sin columnas v2 (o con valores desconocidos) quedan pendientes.
+      expect(operation.status, PendingOperationStatus.pending);
+      expect(operation.nextRetryAt, isNull);
       expect(operation.payloadJson, {'productCode': 'SKU-1', 'quantity': 1});
     });
 
