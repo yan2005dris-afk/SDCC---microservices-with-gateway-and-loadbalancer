@@ -437,8 +437,8 @@ Más allá del mínimo del reto:
 |---|---|
 | APK (GitHub Releases) | [sdcc-ecommerce.apk](https://github.com/yan2005dris-afk/SDCC---microservices-with-gateway-and-loadbalancer/releases/latest/download/sdcc-ecommerce.apk) |
 | Backend público (API Gateway) | [https://ecommerce-api.alissonreyes.me](https://ecommerce-api.alissonreyes.me/api/inventory) |
-| Video demostrativo | `PENDIENTE` |
-| PDF de entrega | `PENDIENTE` |
+| Video demostrativo | [https://youtu.be/nLoYppJ1W_w](https://youtu.be/nLoYppJ1W_w) |
+| PDF de entrega | [https://upse-my.sharepoint.com/:w:/g/personal/gino_bermudezsantos8084_upse_edu_ec/IQCV-fS_1t3iQ6z1_PXJdiRCATL-hB_iAj_TQ3Fuj3mhwBo?e=6nEJRh](https://upse-my.sharepoint.com/:w:/g/personal/gino_bermudezsantos8084_upse_edu_ec/IQCV-fS_1t3iQ6z1_PXJdiRCATL-hB_iAj_TQ3Fuj3mhwBo?e=6nEJRh) |
 
 ## Referencias
 
