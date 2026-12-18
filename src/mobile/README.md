@@ -393,9 +393,9 @@ Incidencias reales observadas durante la sesión:
 - **HTTP en claro:** el APK de pruebas (debug) permite tráfico en claro con
   `network_security_config` para hablar con el Gateway local; un build de
   release exigiría HTTPS.
-- **Video de la entrega:** `PENDIENTE`; el guion está en
+- **Video de la entrega:** Enlace adjunto mas abajo; el guion está en
   [`docs/plan/guion-video-mobile.md`](../../docs/plan/guion-video-mobile.md).
-- **PDF de entrega:** `PENDIENTE`.
+- **PDF de entrega:** Enlace adjunto mas abajo.
 - **Alcance offline:** la cola idempotente cubre la creación de pedidos; no hay
   resolución de conflictos más allá de la idempotencia del backend.
 - No hay notificaciones push ni SSE en la app (SSE es opcional en el plan).
